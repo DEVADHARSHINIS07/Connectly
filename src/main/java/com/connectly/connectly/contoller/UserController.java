@@ -1,6 +1,8 @@
 
 package com.connectly.connectly.controller;
 
+import com.connectly.connectly.dto.OtpVerificationRequest;
+
 import com.connectly.connectly.dto.LoginRequest;
 
 import com.connectly.connectly.entity.User;
@@ -25,5 +27,9 @@ public class UserController {
     @PostMapping("/login")
     public User loginUser(@RequestBody LoginRequest request) {
         return userService.loginUser(request);
+    }
+    @PostMapping("/verify-otp")
+    public String verifyOtp(@RequestBody OtpVerificationRequest request) {
+        return userService.verifyOtp(request);
     }
 }
