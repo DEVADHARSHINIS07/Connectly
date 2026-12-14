@@ -17,11 +17,13 @@ import java.util.List;
 @Configuration
 public class SecurityConfig {
 
+    // Password encryption
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
+    // Spring Security configuration
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http) throws Exception {
@@ -35,7 +37,7 @@ public class SecurityConfig {
                 corsConfigurationSource()
             ))
 
-            // Stateless JWT authentication
+            // Stateless authentication using JWT
             .sessionManagement(session -> session
                 .sessionCreationPolicy(
                     SessionCreationPolicy.STATELESS
@@ -55,12 +57,14 @@ public class SecurityConfig {
                 .anyRequest().authenticated()
             )
 
+            // Disable default authentication methods
             .formLogin(form -> form.disable())
             .httpBasic(basic -> basic.disable());
 
         return http.build();
     }
 
+    // CORS configuration
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
 

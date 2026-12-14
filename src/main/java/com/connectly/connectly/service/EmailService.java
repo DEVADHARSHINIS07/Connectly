@@ -3,6 +3,7 @@ package com.connectly.connectly.service;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
@@ -18,7 +19,7 @@ public class EmailService {
         this.mailSender = mailSender;
     }
 
-    
+    // Send OTP verification email
     public void sendOtpEmail(String email, String otp) {
 
         SimpleMailMessage message = new SimpleMailMessage();
@@ -46,7 +47,7 @@ public class EmailService {
 
             System.out.println("OTP EMAIL SENT TO SMTP SUCCESSFULLY");
 
-        } catch (org.springframework.mail.MailException e) {
+        } catch (MailException e) {
 
             System.err.println("========== EMAIL SENDING FAILED ==========");
             e.printStackTrace();
@@ -55,14 +56,17 @@ public class EmailService {
         }
     }
 
-
+    // Send new device login alert
     public void sendNewDeviceLoginAlert(String email) {
 
         SimpleMailMessage message = new SimpleMailMessage();
 
         message.setFrom(senderEmail);
         message.setTo(email);
-        message.setSubject("Connectly - New Device Login Attempt");
+
+        message.setSubject(
+                "Connectly - New Device Login Attempt"
+        );
 
         message.setText(
                 "Hello,\n\n" +
@@ -73,6 +77,22 @@ public class EmailService {
                 "If this was not you, please secure your account.\n\n" +
                 "Connectly Security Team"
         );
+
+        mailSender.send(message);
+    }
+
+    // Generic email sending
+    public void sendEmail(
+            String to,
+            String subject,
+            String text) {
+
+        SimpleMailMessage message = new SimpleMailMessage();
+
+        message.setFrom(senderEmail);
+        message.setTo(to);
+        message.setSubject(subject);
+        message.setText(text);
 
         mailSender.send(message);
     }

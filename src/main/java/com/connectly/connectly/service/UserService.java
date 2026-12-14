@@ -3,7 +3,6 @@ package com.connectly.connectly.service;
 
 import com.connectly.connectly.dto.UserResponse;
 import com.connectly.connectly.dto.UserSearchResponse;
-
 import com.connectly.connectly.entity.User;
 import com.connectly.connectly.repository.UserRepository;
 

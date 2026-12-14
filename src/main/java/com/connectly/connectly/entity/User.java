@@ -1,15 +1,23 @@
 
 package com.connectly.connectly.entity;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
+
 import java.time.LocalDateTime;
 
 @Entity
 @Table(
     name = "users",
     uniqueConstraints = {
-        @UniqueConstraint(name = "uk_user_email", columnNames = "email"),
-        @UniqueConstraint(name = "uk_user_connect_id", columnNames = "connect_id")
+        @UniqueConstraint(
+            name = "uk_user_email",
+            columnNames = "email"
+        ),
+        @UniqueConstraint(
+            name = "uk_user_connect_id",
+            columnNames = "connect_id"
+        )
     }
 )
 public class User {
@@ -24,6 +32,7 @@ public class User {
     @Column(nullable = false, unique = true, length = 150)
     private String email;
 
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @Column(nullable = false)
     private String password;
 
@@ -44,17 +53,20 @@ public class User {
     public User() {
     }
 
+    // Automatically set timestamps before saving
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
     }
 
+    // Automatically update timestamp
     @PreUpdate
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();
     }
 
+    // ID
     public Long getId() {
         return id;
     }
@@ -63,6 +75,7 @@ public class User {
         this.id = id;
     }
 
+    // Name
     public String getName() {
         return name;
     }
@@ -71,6 +84,7 @@ public class User {
         this.name = name;
     }
 
+    // Email
     public String getEmail() {
         return email;
     }
@@ -79,6 +93,7 @@ public class User {
         this.email = email;
     }
 
+    // Password
     public String getPassword() {
         return password;
     }
@@ -87,6 +102,7 @@ public class User {
         this.password = password;
     }
 
+    // Connect ID
     public String getConnectId() {
         return connectId;
     }
@@ -95,6 +111,7 @@ public class User {
         this.connectId = connectId;
     }
 
+    // Email verification
     public boolean isEmailVerified() {
         return emailVerified;
     }
@@ -103,6 +120,7 @@ public class User {
         this.emailVerified = emailVerified;
     }
 
+    // Account status
     public boolean isEnabled() {
         return enabled;
     }
@@ -111,11 +129,17 @@ public class User {
         this.enabled = enabled;
     }
 
+    // Created timestamp
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
 
+    // Updated timestamp
     public LocalDateTime getUpdatedAt() {
         return updatedAt;
+    }
+
+    public void setUpdatedAt(LocalDateTime updatedAt) {
+        this.updatedAt = updatedAt;
     }
 }
