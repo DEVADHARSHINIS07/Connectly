@@ -1,18 +1,21 @@
 
 package com.connectly.connectly.controller;
 
+import com.connectly.connectly.dto.LoginRequest;
+import com.connectly.connectly.dto.OtpVerificationRequest;
 import com.connectly.connectly.dto.UserResponse;
-import com.connectly.connectly.dto.UserSearchResponse;
+import com.connectly.connectly.entity.User;
 import com.connectly.connectly.service.UserService;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/users")
+@CrossOrigin(origins = "*")
 public class UserController {
 
     private final UserService userService;
@@ -21,28 +24,51 @@ public class UserController {
         this.userService = userService;
     }
 
-    // Get Logged-in User Profile
-    @GetMapping("/me")
-    public ResponseEntity<UserResponse> getMyProfile(
-            Authentication authentication) {
+    // 1. User Registration
+    @PostMapping("/register")
+    public ResponseEntity<User> registerUser(
+            @RequestBody User user) {
 
-        UserResponse response =
-                userService.getCurrentUser(
-                    authentication.getName()
-                );
+        User registeredUser = userService.registerUser(user);
 
-        return ResponseEntity.ok(response);
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(registeredUser);
     }
 
-    // Search Users
-    @GetMapping("/search")
-    public ResponseEntity<List<UserSearchResponse>> searchUsers(
-            @RequestParam String query) {
+    // 2. User Login
+    @PostMapping("/login")
+    public ResponseEntity<User> loginUser(
+            @RequestBody LoginRequest request) {
 
-        List<UserSearchResponse> users =
-                userService.searchUsers(query);
+        User loggedInUser = userService.loginUser(request);
 
-        return ResponseEntity.ok(users);
+        return ResponseEntity.ok(loggedInUser);
+    }
+
+    // 3. OTP Verification
+    @PostMapping("/verify-otp")
+    public ResponseEntity<String> verifyOtp(
+            @RequestBody OtpVerificationRequest request) {
+
+        String result = userService.verifyOtp(request);
+
+        return ResponseEntity.ok(result);
+    }
+
+    // 4. Get Current Logged-in User Profile
+    @GetMapping("/me")
+    public ResponseEntity<UserResponse> getCurrentUser() {
+
+        Authentication authentication =
+                SecurityContextHolder.getContext()
+                        .getAuthentication();
+
+        String email = authentication.getName();
+
+        UserResponse userResponse =
+                userService.getCurrentUser(email);
+
+        return ResponseEntity.ok(userResponse);
     }
 }
-

@@ -25,4 +25,3 @@ public class OtpVerificationRequest {
         this.otp = otp;
     }
 }
-

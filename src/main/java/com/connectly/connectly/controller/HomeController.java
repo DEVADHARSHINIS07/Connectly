@@ -9,11 +9,6 @@ public class HomeController {
 
     @GetMapping("/")
     public String home() {
-        return "Connectly Backend is Running Successfully!";
-    }
-
-    @GetMapping("/api/health")
-    public String health() {
-        return "Connectly API is Healthy!";
+        return "Welcome to Connectly! Backend is Running Successfully.";
     }
 }
