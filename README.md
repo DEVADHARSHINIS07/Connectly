@@ -136,8 +136,3 @@ The objective of Connectly is to develop a secure, user-friendly communication p
 **Built with ❤️ using Java, Spring Boot, React.js, and MySQL**
 
 </div>
-"""
-
-path = Path("/mnt/data/README.md")
-path.write_text(content, encoding="utf-8")
-print(f"Updated attractive README: {path} ({path.stat().st_size} bytes)")
