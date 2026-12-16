@@ -1,6 +1,8 @@
 
 package com.connectly.connectly.security;
 
+import com.connectly.connectly.service.DeviceSecurityService;
+
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,15 +21,17 @@ import java.io.IOException;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
-
     private final CustomUserDetailsService userDetailsService;
+    private final DeviceSecurityService deviceSecurityService;
 
     public JwtAuthenticationFilter(
             JwtTokenProvider jwtTokenProvider,
-            CustomUserDetailsService userDetailsService) {
+            CustomUserDetailsService userDetailsService,
+            DeviceSecurityService deviceSecurityService) {
 
         this.jwtTokenProvider = jwtTokenProvider;
         this.userDetailsService = userDetailsService;
+        this.deviceSecurityService = deviceSecurityService;
     }
 
     @Override
@@ -40,43 +44,90 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String authorizationHeader =
                 request.getHeader("Authorization");
 
-        String token = null;
-        String email = null;
+        if (authorizationHeader == null ||
+                !authorizationHeader.startsWith("Bearer ")) {
 
-        if (authorizationHeader != null
-                && authorizationHeader.startsWith("Bearer ")) {
-
-            token = authorizationHeader.substring(7);
-
-            try {
-                email = jwtTokenProvider.getEmailFromToken(token);
-            } catch (Exception exception) {
-                // Invalid token; request continues without authentication.
-            }
+            filterChain.doFilter(request, response);
+            return;
         }
 
-        if (email != null
-                && SecurityContextHolder.getContext()
-                .getAuthentication() == null
-                && jwtTokenProvider.validateToken(token)) {
+        String token = authorizationHeader.substring(7);
 
-            UserDetails userDetails =
-                    userDetailsService.loadUserByUsername(email);
+        try {
 
-            UsernamePasswordAuthenticationToken authentication =
-                    new UsernamePasswordAuthenticationToken(
-                            userDetails,
-                            null,
-                            userDetails.getAuthorities()
+            // 1. Validate JWT signature and expiration
+            if (!jwtTokenProvider.validateToken(token)) {
+                response.sendError(
+                        HttpServletResponse.SC_UNAUTHORIZED,
+                        "Invalid or expired JWT token"
+                );
+                return;
+            }
+
+            // 2. Extract email and session ID
+            String email =
+                    jwtTokenProvider.getEmailFromToken(token);
+
+            Long sessionId =
+                    jwtTokenProvider.getSessionIdFromToken(token);
+
+            if (email == null || sessionId == null) {
+                response.sendError(
+                        HttpServletResponse.SC_UNAUTHORIZED,
+                        "Invalid device session token"
+                );
+                return;
+            }
+
+            // 3. Validate active device session
+            boolean authorized =
+                    deviceSecurityService.isSessionAuthorized(
+                            sessionId,
+                            email
                     );
 
-            authentication.setDetails(
-                    new WebAuthenticationDetailsSource()
-                            .buildDetails(request)
+            if (!authorized) {
+                response.sendError(
+                        HttpServletResponse.SC_UNAUTHORIZED,
+                        "Device session is revoked or unauthorized"
+                );
+                return;
+            }
+
+            // 4. Load user details
+            if (SecurityContextHolder.getContext()
+                    .getAuthentication() == null) {
+
+                UserDetails userDetails =
+                        userDetailsService.loadUserByUsername(email);
+
+                // 5. Set authentication
+                UsernamePasswordAuthenticationToken authentication =
+                        new UsernamePasswordAuthenticationToken(
+                                userDetails,
+                                null,
+                                userDetails.getAuthorities()
+                        );
+
+                authentication.setDetails(
+                        new WebAuthenticationDetailsSource()
+                                .buildDetails(request)
+                );
+
+                SecurityContextHolder.getContext()
+                        .setAuthentication(authentication);
+            }
+
+        } catch (Exception exception) {
+
+            SecurityContextHolder.clearContext();
+
+            response.sendError(
+                    HttpServletResponse.SC_UNAUTHORIZED,
+                    "Authentication failed"
             );
 
-            SecurityContextHolder.getContext()
-                    .setAuthentication(authentication);
+            return;
         }
 
         filterChain.doFilter(request, response);

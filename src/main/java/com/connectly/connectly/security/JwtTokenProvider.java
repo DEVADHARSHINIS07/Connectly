@@ -26,47 +26,57 @@ public class JwtTokenProvider {
         return Keys.hmacShaKeyFor(keyBytes);
     }
 
-    // Generate JWT token
-    public String generateToken(String email) {
+    // Generate device-bound JWT
+    public String generateToken(String email, Long sessionId) {
 
         Date now = new Date();
+
         Date expiryDate = new Date(
                 now.getTime() + jwtExpiration
         );
 
         return Jwts.builder()
                 .subject(email)
+                .claim("sid", sessionId)
                 .issuedAt(now)
                 .expiration(expiryDate)
                 .signWith(getSigningKey())
                 .compact();
     }
 
-    // Extract email from JWT token
+    // Extract email
     public String getEmailFromToken(String token) {
 
-        Claims claims = Jwts.parser()
-                .verifyWith(getSigningKey())
-                .build()
-                .parseSignedClaims(token)
-                .getPayload();
-
-        return claims.getSubject();
+        return getClaims(token).getSubject();
     }
 
-    // Validate JWT token
+    // Extract device session ID
+    public Long getSessionIdFromToken(String token) {
+
+        Number sessionId = getClaims(token).get("sid", Number.class);
+
+        return sessionId != null ? sessionId.longValue() : null;
+    }
+
+    // Validate JWT signature and expiration
     public boolean validateToken(String token) {
 
         try {
-            Jwts.parser()
-                    .verifyWith(getSigningKey())
-                    .build()
-                    .parseSignedClaims(token);
-
+            getClaims(token);
             return true;
 
         } catch (Exception exception) {
             return false;
         }
+    }
+
+    // Parse and verify JWT
+    private Claims getClaims(String token) {
+
+        return Jwts.parser()
+                .verifyWith(getSigningKey())
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
     }
 }

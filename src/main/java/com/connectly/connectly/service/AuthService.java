@@ -6,10 +6,13 @@ import com.connectly.connectly.dto.LoginRequest;
 import com.connectly.connectly.dto.OtpRequest;
 import com.connectly.connectly.dto.RegisterRequest;
 
+import com.connectly.connectly.entity.DeviceSession;
 import com.connectly.connectly.entity.OtpVerification;
 import com.connectly.connectly.entity.User;
+
 import com.connectly.connectly.repository.OtpVerificationRepository;
 import com.connectly.connectly.repository.UserRepository;
+
 import com.connectly.connectly.security.JwtTokenProvider;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -73,6 +76,7 @@ public class AuthService {
 
         user.setName(request.name().trim());
         user.setEmail(email);
+
         user.setPassword(
                 passwordEncoder.encode(request.password())
         );
@@ -119,12 +123,17 @@ public class AuthService {
         OtpVerification verification = new OtpVerification();
 
         verification.setEmail(email);
-        verification.setOtpHash(passwordEncoder.encode(otp));
+
+        verification.setOtpHash(
+                passwordEncoder.encode(otp)
+        );
+
         verification.setExpiryTime(
                 LocalDateTime.now().plusNanos(
                         otpExpiration * 1_000_000
                 )
         );
+
         verification.setVerified(false);
         verification.setAttempts(0);
 
@@ -203,7 +212,7 @@ public class AuthService {
     }
 
     // =====================================
-    // LOGIN
+    // LOGIN WITH SINGLE-DEVICE SECURITY
     // =====================================
 
     @Transactional
@@ -211,6 +220,7 @@ public class AuthService {
             LoginRequest request,
             String deviceId) {
 
+        // 1. Find user
         String email = request.email().trim().toLowerCase();
 
         User user = userRepository.findByEmail(email)
@@ -220,6 +230,7 @@ public class AuthService {
                         )
                 );
 
+        // 2. Validate password
         if (!passwordEncoder.matches(
                 request.password(),
                 user.getPassword())) {
@@ -229,27 +240,36 @@ public class AuthService {
             );
         }
 
+        // 3. Check email verification
         if (!user.isEmailVerified()) {
             throw new IllegalArgumentException(
                     "Please verify your email before login"
             );
         }
 
+        // 4. Check account status
         if (!user.isEnabled()) {
             throw new IllegalArgumentException(
                     "Your account is disabled"
             );
         }
 
-        deviceSecurityService.validateAndRegisterDevice(
-                user,
-                deviceId
-        );
+        // 5. Register or validate device
+        DeviceSession deviceSession =
+                deviceSecurityService.registerOrValidateDevice(
+                        user,
+                        deviceId,
+                        "Unknown device",
+                        "Unknown"
+                );
 
+        // 6. Generate device-bound JWT
         String token = jwtTokenProvider.generateToken(
-                user.getEmail()
+                user.getEmail(),
+                deviceSession.getId()
         );
 
+        // 7. Return authentication response
         return new AuthResponse(
                 token,
                 "Bearer",

@@ -4,6 +4,9 @@ package com.connectly.connectly.service;
 import com.connectly.connectly.dto.ConversationResponse;
 import com.connectly.connectly.dto.MessageResponse;
 
+import com.connectly.connectly.dto.ChatMessageRequest;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.connectly.connectly.entity.Conversation;
 import com.connectly.connectly.entity.ConversationMember;
 import com.connectly.connectly.entity.Message;
@@ -246,5 +249,57 @@ public class ChatService {
                 conversation.getCreatedAt()
         );
     }
+
+        @Transactional
+        public MessageResponse sendMessage(
+                String email,
+                ChatMessageRequest request) {
+
+        User sender = getUser(email);
+
+        Long conversationId = request.conversationId();
+
+        // Check whether sender belongs to this conversation
+        boolean isMember =
+                memberRepository.existsByConversation_IdAndUser_Id(
+                        conversationId,
+                        sender.getId()
+                );
+
+        if (!isMember) {
+                throw new IllegalArgumentException(
+                        "You are not a member of this conversation"
+                );
+        }
+
+        Conversation conversation =
+                conversationRepository.findById(conversationId)
+                        .orElseThrow(() ->
+                                new IllegalArgumentException(
+                                        "Conversation not found"
+                                )
+                        );
+
+        Message message = new Message();
+
+        message.setConversation(conversation);
+        message.setSender(sender);
+        message.setContent(request.content().trim());
+
+        Message savedMessage = messageRepository.save(message);
+
+        conversation.setLastMessageAt(savedMessage.getSentAt());
+
+        conversationRepository.save(conversation);
+
+        return new MessageResponse(
+                savedMessage.getId(),
+                sender.getId(),
+                sender.getName(),
+                savedMessage.getContent(),
+                savedMessage.getSentAt()
+        );
+        }
+
 }
 

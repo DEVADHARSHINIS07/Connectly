@@ -1,34 +1,34 @@
 
 package com.connectly.connectly.service;
 
+import com.connectly.connectly.entity.DeviceSession;
 import com.connectly.connectly.entity.User;
-import com.connectly.connectly.entity.UserDevice;
-
-import com.connectly.connectly.repository.UserDeviceRepository;
+import com.connectly.connectly.repository.DeviceSessionRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Service
 public class DeviceSecurityService {
 
-    private final UserDeviceRepository deviceRepository;
-    private final EmailService emailService;
+    private final DeviceSessionRepository deviceSessionRepository;
 
     public DeviceSecurityService(
-            UserDeviceRepository deviceRepository,
-            EmailService emailService) {
+            DeviceSessionRepository deviceSessionRepository) {
 
-        this.deviceRepository = deviceRepository;
-        this.emailService = emailService;
+        this.deviceSessionRepository = deviceSessionRepository;
     }
 
+    // Register first device or validate existing device
     @Transactional
-    public void validateAndRegisterDevice(
+    public DeviceSession registerOrValidateDevice(
             User user,
-            String deviceId) {
+            String deviceId,
+            String deviceName,
+            String deviceType) {
 
         if (deviceId == null || deviceId.isBlank()) {
             throw new IllegalArgumentException(
@@ -36,49 +36,118 @@ public class DeviceSecurityService {
             );
         }
 
-        Long userId = user.getId();
-
-        UserDevice activeDevice =
-                deviceRepository.findByUser_IdAndActiveTrue(userId)
+        DeviceSession existingDevice =
+                deviceSessionRepository
+                        .findByDeviceId(deviceId)
                         .orElse(null);
 
-        // First device login
-        if (activeDevice == null) {
+        if (existingDevice != null) {
 
-            UserDevice newDevice = new UserDevice();
+            if (!existingDevice.getUser().getId()
+                    .equals(user.getId())) {
 
-            newDevice.setUser(user);
-            newDevice.setDeviceId(deviceId);
-            newDevice.setDeviceName("Registered Device");
-            newDevice.setActive(true);
-            newDevice.setLastLoginAt(LocalDateTime.now());
+                throw new IllegalStateException(
+                        "Device is registered to another account"
+                );
+            }
 
-            deviceRepository.save(newDevice);
-            return;
-        }
+            if (!existingDevice.isActive()) {
+                throw new IllegalStateException(
+                        "Device session has been revoked"
+                );
+            }
 
-        // Same registered device
-        if (activeDevice.getDeviceId().equals(deviceId)) {
-
-            activeDevice.setLastLoginAt(
+            existingDevice.setLastLoginAt(
                     LocalDateTime.now()
             );
 
-            deviceRepository.save(activeDevice);
-            return;
+            return deviceSessionRepository.save(existingDevice);
         }
 
-        // Different device attempt
-        try {
-            emailService.sendNewDeviceLoginAlert(
-                    user.getEmail()
+        List<DeviceSession> activeDevices =
+                deviceSessionRepository
+                        .findByUserAndActiveTrue(user);
+
+        if (!activeDevices.isEmpty()) {
+            throw new IllegalStateException(
+                    "Your account is already registered on another device"
             );
-        } catch (Exception exception) {
-            // Login remains blocked even if alert delivery fails.
         }
 
-        throw new IllegalArgumentException(
-                "Login blocked. Your account is registered on another device."
-        );
+        DeviceSession newDevice = new DeviceSession();
+
+        newDevice.setUser(user);
+        newDevice.setDeviceId(deviceId);
+        newDevice.setDeviceName(deviceName);
+        newDevice.setDeviceType(deviceType);
+        newDevice.setActive(true);
+
+        return deviceSessionRepository.save(newDevice);
     }
+
+    // Check device authorization
+    @Transactional(readOnly = true)
+    public boolean isDeviceAuthorized(
+            Long userId,
+            String deviceId) {
+
+        if (userId == null || deviceId == null) {
+            return false;
+        }
+
+        return deviceSessionRepository
+                .findByDeviceIdAndActiveTrue(deviceId)
+                .map(session ->
+                        session.getUser().getId().equals(userId))
+                .orElse(false);
+    }
+
+    // Get active devices
+    @Transactional(readOnly = true)
+    public List<DeviceSession> getActiveDevices(User user) {
+
+        return deviceSessionRepository
+                .findByUserAndActiveTrue(user);
+    }
+
+    // Revoke device
+    @Transactional
+    public void revokeDevice(User user, String deviceId) {
+
+        DeviceSession device =
+                deviceSessionRepository
+                        .findByDeviceIdAndActiveTrue(deviceId)
+                        .orElseThrow(() ->
+                                new IllegalArgumentException(
+                                        "Active device not found"
+                                ));
+
+        if (!device.getUser().getId().equals(user.getId())) {
+            throw new IllegalStateException(
+                    "Cannot revoke another user's device"
+            );
+        }
+
+        device.setActive(false);
+        device.setRevokedAt(LocalDateTime.now());
+
+        deviceSessionRepository.save(device);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isSessionAuthorized(
+            Long sessionId,
+            String email) {
+
+        if (sessionId == null || email == null) {
+            return false;
+        }
+
+        return deviceSessionRepository
+                .findByIdAndActiveTrue(sessionId)
+                .map(session ->
+                        session.getUser().getEmail().equalsIgnoreCase(email))
+                .orElse(false);
+    }
+
 }
