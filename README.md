@@ -1,7 +1,4 @@
-from pathlib import Path
-
-content = """<div align="center">
-
+<div align="center">
 # 💬 Connectly
 ### Real-Time Chat Application
 
