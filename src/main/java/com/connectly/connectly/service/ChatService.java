@@ -1,4 +1,3 @@
-
 package com.connectly.connectly.service;
 
 import com.connectly.connectly.dto.ConversationResponse;
@@ -7,6 +6,7 @@ import com.connectly.connectly.dto.MessageResponse;
 import com.connectly.connectly.entity.Conversation;
 import com.connectly.connectly.entity.ConversationMember;
 import com.connectly.connectly.entity.Message;
+import com.connectly.connectly.entity.MessageStatus;
 import com.connectly.connectly.entity.User;
 
 import com.connectly.connectly.repository.ConversationMemberRepository;
@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.time.LocalDateTime;
 
 @Service
 public class ChatService {
@@ -281,6 +282,155 @@ public class ChatService {
                 saved.getReadAt()
         );
     }
+
+    // =====================================
+    // MARK ONE MESSAGE AS DELIVERED
+    // =====================================
+
+    @Transactional
+    public MessageResponse markMessageDelivered(String email, Long messageId) {
+
+        if (messageId == null) {
+            throw new IllegalArgumentException("Message id is required");
+        }
+
+        User receiver = getUser(email);
+        Message message = messageRepository.findById(messageId)
+                .orElseThrow(() -> new IllegalArgumentException("Message not found"));
+
+        Long conversationId = message.getConversation().getId();
+        boolean isMember = memberRepository.existsByConversation_IdAndUser_Id(
+                conversationId, receiver.getId());
+
+        if (!isMember) {
+            throw new IllegalArgumentException("You are not a member of this conversation");
+        }
+
+        if (message.getSender().getId().equals(receiver.getId())) {
+            throw new IllegalArgumentException("Sender cannot acknowledge own message");
+        }
+
+        if (message.getStatus() == MessageStatus.SENT) {
+            message.setStatus(MessageStatus.DELIVERED);
+            message.setDeliveredAt(LocalDateTime.now());
+            message = messageRepository.save(message);
+        }
+
+        return toMessageResponse(message);
+    }
+
+    // =====================================
+    // MARK ALL INCOMING MESSAGES AS READ
+    // =====================================
+
+    @Transactional
+    public List<MessageResponse> markConversationRead(String email, Long conversationId) {
+
+        if (conversationId == null) {
+            throw new IllegalArgumentException("Conversation id is required");
+        }
+
+        User reader = getUser(email);
+        boolean isMember = memberRepository.existsByConversation_IdAndUser_Id(
+                conversationId, reader.getId());
+
+        if (!isMember) {
+            throw new IllegalArgumentException("You are not a member of this conversation");
+        }
+
+        List<Message> incomingMessages = messageRepository
+                .findByConversation_IdOrderBySentAtAsc(conversationId);
+
+        return incomingMessages.stream()
+                .filter(message -> !message.getSender().getId().equals(reader.getId()))
+                .filter(message -> message.getStatus() != MessageStatus.READ)
+                .map(message -> {
+                    if (message.getDeliveredAt() == null) {
+                        message.setDeliveredAt(LocalDateTime.now());
+                    }
+                    message.setStatus(MessageStatus.READ);
+                    message.setReadAt(LocalDateTime.now());
+                    return toMessageResponse(messageRepository.save(message));
+                })
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public String getMessageSenderEmail(Long messageId) {
+        Message message = messageRepository.findById(messageId)
+                .orElseThrow(() -> new IllegalArgumentException("Message not found"));
+        return message.getSender().getEmail();
+    }
+
+    @Transactional(readOnly = true)
+    public Long getMessageConversationId(Long messageId) {
+        Message message = messageRepository.findById(messageId)
+                .orElseThrow(() -> new IllegalArgumentException("Message not found"));
+        return message.getConversation().getId();
+    }
+
+    private MessageResponse toMessageResponse(Message message) {
+        return new MessageResponse(
+                message.getId(),
+                message.getSender().getId(),
+                message.getSender().getName(),
+                message.getContent(),
+                message.getSentAt(),
+                message.getStatus(),
+                message.getDeliveredAt(),
+                message.getReadAt()
+        );
+    }
+
+    // =====================================
+    // GET OTHER CONVERSATION MEMBER EMAIL
+    // =====================================
+
+    @Transactional(readOnly = true)
+    public String getOtherMemberEmail(
+            String email,
+            Long conversationId) {
+
+        User currentUser = getUser(email);
+
+        boolean isMember =
+                memberRepository.existsByConversation_IdAndUser_Id(
+                        conversationId,
+                        currentUser.getId()
+                );
+
+        if (!isMember) {
+            throw new IllegalArgumentException(
+                    "You are not a member of this conversation"
+            );
+        }
+
+        List<ConversationMember> members =
+                memberRepository.findByConversation_Id(conversationId);
+
+        return members.stream()
+                .map(ConversationMember::getUser)
+                .filter(user ->
+                        !user.getId().equals(currentUser.getId())
+                )
+                .map(User::getEmail)
+                .findFirst()
+                .orElseThrow(() ->
+                        new IllegalArgumentException(
+                                "Other conversation member not found"
+                        )
+                );
+    }
+
+    // =====================================
+    // GET CURRENT USER NAME
+    // =====================================
+
+    @Transactional(readOnly = true)
+    public String getUserName(String email) {
+        return getUser(email).getName();
+    }
+
 
     // =====================================
     // HELPER METHODS
