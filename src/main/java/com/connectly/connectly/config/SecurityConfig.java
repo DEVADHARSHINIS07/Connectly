@@ -53,6 +53,7 @@ public class SecurityConfig {
                     "/",
                     "/api/auth/**",
                     "/ws/**",
+                    "/chat-test.html",
                     "/error"
                 ).permitAll()
 

@@ -26,12 +26,23 @@ public class Message {
     @Column(nullable = false, updatable = false)
     private LocalDateTime sentAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private MessageStatus status = MessageStatus.SENT;
+
+    private LocalDateTime deliveredAt;
+
+    private LocalDateTime readAt;
+
     public Message() {
     }
 
     @PrePersist
     protected void onCreate() {
         sentAt = LocalDateTime.now();
+        if (status == null) {
+            status = MessageStatus.SENT;
+        }
     }
 
     public Long getId() {
@@ -68,5 +79,29 @@ public class Message {
 
     public LocalDateTime getSentAt() {
         return sentAt;
+    }
+
+    public MessageStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(MessageStatus status) {
+        this.status = status;
+    }
+
+    public LocalDateTime getDeliveredAt() {
+        return deliveredAt;
+    }
+
+    public void setDeliveredAt(LocalDateTime deliveredAt) {
+        this.deliveredAt = deliveredAt;
+    }
+
+    public LocalDateTime getReadAt() {
+        return readAt;
+    }
+
+    public void setReadAt(LocalDateTime readAt) {
+        this.readAt = readAt;
     }
 }

@@ -1,28 +1,25 @@
-
 package com.connectly.connectly.controller;
 
 import com.connectly.connectly.dto.ChatMessageRequest;
 import com.connectly.connectly.dto.MessageResponse;
 import com.connectly.connectly.service.ChatService;
 
+import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.simp.annotation.SendToUser;
-import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
-import org.springframework.validation.annotation.Validated;
 
-import jakarta.validation.Valid;
+import java.security.Principal;
 
 @Controller
-@Validated
-public class ChatWebSocketController {
+public class ChatSocketController {
 
     private final ChatService chatService;
     private final SimpMessagingTemplate messagingTemplate;
 
-    public ChatWebSocketController(
+    public ChatSocketController(
             ChatService chatService,
             SimpMessagingTemplate messagingTemplate) {
 
@@ -30,26 +27,37 @@ public class ChatWebSocketController {
         this.messagingTemplate = messagingTemplate;
     }
 
+    // Client sends to: /app/chat.send
+    // Everyone subscribed to /topic/conversations/{id} receives it
     @MessageMapping("/chat.send")
     public void sendMessage(
-            @Valid @Payload ChatMessageRequest request,
-            Authentication authentication) {
+            @Payload ChatMessageRequest request,
+            Principal principal) {
 
-        if (authentication == null ||
-                !authentication.isAuthenticated()) {
+        if (principal == null) {
             throw new IllegalArgumentException(
-                    "User is not authenticated"
+                    "Not authenticated"
             );
         }
 
-        String email = authentication.getName();
+        // Validate membership + save to database
+        MessageResponse saved = chatService.saveMessage(
+                principal.getName(),
+                request.conversationId(),
+                request.content()
+        );
 
-        MessageResponse savedMessage =
-                chatService.sendMessage(email, request);
-
+        // Push to everyone subscribed to this conversation
         messagingTemplate.convertAndSend(
                 "/topic/conversations/" + request.conversationId(),
-                savedMessage
+                saved
         );
+    }
+
+    // Errors go only to the sender: /user/queue/errors
+    @MessageExceptionHandler
+    @SendToUser("/queue/errors")
+    public String handleException(Exception exception) {
+        return exception.getMessage();
     }
 }

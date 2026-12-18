@@ -1,0 +1,158 @@
+package com.connectly.connectly.security;
+
+import com.connectly.connectly.service.ChatService;
+import com.connectly.connectly.service.DeviceSecurityService;
+
+import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.MessagingException;
+import org.springframework.messaging.simp.stomp.StompCommand;
+import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.messaging.support.ChannelInterceptor;
+import org.springframework.messaging.support.MessageHeaderAccessor;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.stereotype.Component;
+
+import java.security.Principal;
+
+// Authenticates STOMP CONNECT frames with the JWT and
+// authorizes SUBSCRIBE frames (conversation members only).
+@Component
+public class WebSocketAuthInterceptor implements ChannelInterceptor {
+
+    private static final String CONVERSATION_TOPIC =
+            "/topic/conversations/";
+
+    private final JwtTokenProvider jwtTokenProvider;
+    private final CustomUserDetailsService userDetailsService;
+    private final DeviceSecurityService deviceSecurityService;
+    private final ChatService chatService;
+
+    public WebSocketAuthInterceptor(
+            JwtTokenProvider jwtTokenProvider,
+            CustomUserDetailsService userDetailsService,
+            DeviceSecurityService deviceSecurityService,
+            ChatService chatService) {
+
+        this.jwtTokenProvider = jwtTokenProvider;
+        this.userDetailsService = userDetailsService;
+        this.deviceSecurityService = deviceSecurityService;
+        this.chatService = chatService;
+    }
+
+    @Override
+    public Message<?> preSend(
+            Message<?> message,
+            MessageChannel channel) {
+
+        StompHeaderAccessor accessor =
+                MessageHeaderAccessor.getAccessor(
+                        message,
+                        StompHeaderAccessor.class
+                );
+
+        if (accessor == null || accessor.getCommand() == null) {
+            return message;
+        }
+
+        StompCommand command = accessor.getCommand();
+
+        if (StompCommand.CONNECT.equals(command)) {
+            authenticate(accessor);
+
+        } else if (StompCommand.SUBSCRIBE.equals(command)) {
+            authorizeSubscription(accessor);
+        }
+
+        return message;
+    }
+
+    // ---------- CONNECT ----------
+    private void authenticate(StompHeaderAccessor accessor) {
+
+        String header = accessor.getFirstNativeHeader("Authorization");
+
+        if (header == null || !header.startsWith("Bearer ")) {
+            throw new MessagingException("Missing Authorization header");
+        }
+
+        String token = header.substring(7);
+
+        if (!jwtTokenProvider.validateToken(token)) {
+            throw new MessagingException("Invalid or expired JWT token");
+        }
+
+        String email = jwtTokenProvider.getEmailFromToken(token);
+        Long sessionId = jwtTokenProvider.getSessionIdFromToken(token);
+
+        if (!deviceSecurityService.isSessionAuthorized(sessionId, email)) {
+            throw new MessagingException(
+                    "Device session is revoked or unauthorized"
+            );
+        }
+
+        UserDetails userDetails =
+                userDetailsService.loadUserByUsername(email);
+
+        if (!userDetails.isEnabled()) {
+            throw new MessagingException("Account is disabled");
+        }
+
+        UsernamePasswordAuthenticationToken authentication =
+                new UsernamePasswordAuthenticationToken(
+                        email,
+                        null,
+                        userDetails.getAuthorities()
+                );
+
+        // Principal name = email, available in @MessageMapping methods
+        accessor.setUser(authentication);
+    }
+
+    // ---------- SUBSCRIBE ----------
+    private void authorizeSubscription(StompHeaderAccessor accessor) {
+
+        Principal user = accessor.getUser();
+
+        if (user == null) {
+            throw new MessagingException("Not authenticated");
+        }
+
+        String destination = accessor.getDestination();
+
+        if (destination == null) {
+            throw new MessagingException("Missing destination");
+        }
+
+        // Private error queue for this user
+        if (destination.startsWith("/user/queue/")) {
+            return;
+        }
+
+        if (destination.startsWith(CONVERSATION_TOPIC)) {
+
+            Long conversationId;
+
+            try {
+                conversationId = Long.valueOf(
+                        destination.substring(CONVERSATION_TOPIC.length())
+                );
+            } catch (NumberFormatException exception) {
+                throw new MessagingException("Invalid conversation id");
+            }
+
+            if (!chatService.isMember(user.getName(), conversationId)) {
+                throw new MessagingException(
+                        "You are not a member of this conversation"
+                );
+            }
+
+            return;
+        }
+
+        throw new MessagingException(
+                "Subscription to this destination is not allowed"
+        );
+    }
+}

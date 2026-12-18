@@ -4,9 +4,6 @@ package com.connectly.connectly.service;
 import com.connectly.connectly.dto.ConversationResponse;
 import com.connectly.connectly.dto.MessageResponse;
 
-import com.connectly.connectly.dto.ChatMessageRequest;
-import org.springframework.transaction.annotation.Transactional;
-
 import com.connectly.connectly.entity.Conversation;
 import com.connectly.connectly.entity.ConversationMember;
 import com.connectly.connectly.entity.Message;
@@ -20,7 +17,6 @@ import com.connectly.connectly.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -48,21 +44,17 @@ public class ChatService {
     // =====================================
 
     @Transactional(readOnly = true)
-    public List<ConversationResponse> getConversations(
-            String email) {
+    public List<ConversationResponse> getConversations(String email) {
 
         User currentUser = getUser(email);
 
         List<ConversationMember> memberships =
-                memberRepository.findByUser_Id(
-                        currentUser.getId()
-                );
+                memberRepository.findByUser_Id(currentUser.getId());
 
         return memberships.stream()
                 .map(membership -> {
 
-                    Conversation conversation =
-                            membership.getConversation();
+                    Conversation conversation = membership.getConversation();
 
                     List<ConversationMember> members =
                             memberRepository.findByConversation_Id(
@@ -136,13 +128,9 @@ public class ChatService {
                 );
 
         if (!existingConversations.isEmpty()) {
-            Conversation existing =
-                    existingConversations.get(0);
+            Conversation existing = existingConversations.get(0);
 
-            return buildConversationResponse(
-                    existing,
-                    receiver
-            );
+            return buildConversationResponse(existing, receiver);
         }
 
         Conversation conversation = new Conversation();
@@ -150,25 +138,18 @@ public class ChatService {
         Conversation savedConversation =
                 conversationRepository.save(conversation);
 
-        ConversationMember firstMember =
-                new ConversationMember();
-
+        ConversationMember firstMember = new ConversationMember();
         firstMember.setConversation(savedConversation);
         firstMember.setUser(currentUser);
 
-        ConversationMember secondMember =
-                new ConversationMember();
-
+        ConversationMember secondMember = new ConversationMember();
         secondMember.setConversation(savedConversation);
         secondMember.setUser(receiver);
 
         memberRepository.save(firstMember);
         memberRepository.save(secondMember);
 
-        return buildConversationResponse(
-                savedConversation,
-                receiver
-        );
+        return buildConversationResponse(savedConversation, receiver);
     }
 
     // =====================================
@@ -183,11 +164,10 @@ public class ChatService {
         User currentUser = getUser(email);
 
         boolean isMember =
-                memberRepository
-                        .existsByConversation_IdAndUser_Id(
-                                conversationId,
-                                currentUser.getId()
-                        );
+                memberRepository.existsByConversation_IdAndUser_Id(
+                        conversationId,
+                        currentUser.getId()
+                );
 
         if (!isMember) {
             throw new IllegalArgumentException(
@@ -196,18 +176,110 @@ public class ChatService {
         }
 
         return messageRepository
-                .findByConversation_IdOrderBySentAtAsc(
-                        conversationId
-                )
+                .findByConversation_IdOrderBySentAtAsc(conversationId)
                 .stream()
                 .map(message -> new MessageResponse(
                         message.getId(),
                         message.getSender().getId(),
                         message.getSender().getName(),
                         message.getContent(),
-                        message.getSentAt()
+                        message.getSentAt(),
+                        message.getStatus(),
+                        message.getDeliveredAt(),
+                        message.getReadAt()
                 ))
                 .toList();
+    }
+
+    // =====================================
+    // CHECK CONVERSATION MEMBERSHIP
+    // =====================================
+
+    @Transactional(readOnly = true)
+    public boolean isMember(String email, Long conversationId) {
+
+        if (email == null || conversationId == null) {
+            return false;
+        }
+
+        User user = getUser(email);
+
+        return memberRepository.existsByConversation_IdAndUser_Id(
+                conversationId,
+                user.getId()
+        );
+    }
+
+    // =====================================
+    // SAVE MESSAGE (REAL-TIME)
+    // =====================================
+
+    @Transactional
+    public MessageResponse saveMessage(
+            String email,
+            Long conversationId,
+            String content) {
+
+        if (conversationId == null) {
+            throw new IllegalArgumentException(
+                    "Conversation id is required"
+            );
+        }
+
+        if (content == null || content.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Message cannot be empty"
+            );
+        }
+
+        if (content.length() > 4000) {
+            throw new IllegalArgumentException(
+                    "Message is too long (max 4000 characters)"
+            );
+        }
+
+        User sender = getUser(email);
+
+        boolean isMember =
+                memberRepository.existsByConversation_IdAndUser_Id(
+                        conversationId,
+                        sender.getId()
+                );
+
+        if (!isMember) {
+            throw new IllegalArgumentException(
+                    "You are not a member of this conversation"
+            );
+        }
+
+        Conversation conversation =
+                conversationRepository.findById(conversationId)
+                        .orElseThrow(() ->
+                                new IllegalArgumentException(
+                                        "Conversation not found"
+                                )
+                        );
+
+        Message message = new Message();
+        message.setConversation(conversation);
+        message.setSender(sender);
+        message.setContent(content.trim());
+
+        Message saved = messageRepository.save(message);
+
+        conversation.setLastMessageAt(saved.getSentAt());
+        conversationRepository.save(conversation);
+
+        return new MessageResponse(
+                saved.getId(),
+                sender.getId(),
+                sender.getName(),
+                saved.getContent(),
+                saved.getSentAt(),
+                saved.getStatus(),
+                saved.getDeliveredAt(),
+                saved.getReadAt()
+        );
     }
 
     // =====================================
@@ -249,57 +321,4 @@ public class ChatService {
                 conversation.getCreatedAt()
         );
     }
-
-        @Transactional
-        public MessageResponse sendMessage(
-                String email,
-                ChatMessageRequest request) {
-
-        User sender = getUser(email);
-
-        Long conversationId = request.conversationId();
-
-        // Check whether sender belongs to this conversation
-        boolean isMember =
-                memberRepository.existsByConversation_IdAndUser_Id(
-                        conversationId,
-                        sender.getId()
-                );
-
-        if (!isMember) {
-                throw new IllegalArgumentException(
-                        "You are not a member of this conversation"
-                );
-        }
-
-        Conversation conversation =
-                conversationRepository.findById(conversationId)
-                        .orElseThrow(() ->
-                                new IllegalArgumentException(
-                                        "Conversation not found"
-                                )
-                        );
-
-        Message message = new Message();
-
-        message.setConversation(conversation);
-        message.setSender(sender);
-        message.setContent(request.content().trim());
-
-        Message savedMessage = messageRepository.save(message);
-
-        conversation.setLastMessageAt(savedMessage.getSentAt());
-
-        conversationRepository.save(conversation);
-
-        return new MessageResponse(
-                savedMessage.getId(),
-                sender.getId(),
-                sender.getName(),
-                savedMessage.getContent(),
-                savedMessage.getSentAt()
-        );
-        }
-
 }
-

@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connectly Real-time Test</title>
+<script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1d2330; --muted: #6b7385;
+    --line: #dde1e8; --accent: #2f6fed; --accent-text: #ffffff;
+    --mine: #dce8ff; --theirs: #eef0f4; --ok: #1a8d4b; --err: #c93a3a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14161b; --card: #1d2027; --text: #e8eaf0; --muted: #98a0b3;
+      --line: #2e323c; --accent: #5b8cff; --accent-text: #0b1020;
+      --mine: #243a66; --theirs: #2a2e38; --ok: #4cc27f; --err: #ff7b7b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+         background: var(--bg); color: var(--text); }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+  h1 { font-size: 20px; margin: 4px 0 0; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  h2 { font-size: 14px; margin: 0 0 10px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  input, select { flex: 1 1 160px; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line);
+                  background: var(--bg); color: var(--text); font-size: 14px; min-width: 0; }
+  button { padding: 9px 14px; border-radius: 8px; border: 0; background: var(--accent);
+           color: var(--accent-text); font-size: 14px; cursor: pointer; }
+  button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .status { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .status.ok { color: var(--ok); } .status.err { color: var(--err); }
+  #chat { height: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+          padding: 10px; background: var(--bg); border-radius: 8px; border: 1px solid var(--line); }
+  .msg { max-width: 78%; padding: 8px 11px; border-radius: 12px; font-size: 14px; word-wrap: break-word; }
+  .msg small { display: block; color: var(--muted); font-size: 11px; margin-top: 3px; }
+  .msg.mine { align-self: flex-end; background: var(--mine); }
+  .msg.theirs { align-self: flex-start; background: var(--theirs); }
+  .sys { align-self: center; font-size: 12px; color: var(--muted); }
+  .sys.err { color: var(--err); }
+  #log { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: var(--muted);
+         max-height: 160px; overflow-y: auto; white-space: pre-wrap; margin: 0; }
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>Connectly real-time test</h1>
+    <p class="sub">Rendu browser tab open pannunga: oru tab la User A, innoru tab la User B login pannunga.</p>
+  </div>
+
+  <section>
+    <h2>1. Login</h2>
+    <div class="row">
+      <input id="base" placeholder="Server URL" />
+    </div>
+    <div class="row">
+      <input id="email" type="email" placeholder="Email" autocomplete="username" />
+      <input id="password" type="password" placeholder="Password" autocomplete="current-password" />
+      <input id="deviceId" placeholder="Device ID (unique per user)" />
+    </div>
+    <div class="row"><button id="loginBtn">Login</button></div>
+    <div id="loginStatus" class="status">Not logged in</div>
+  </section>
+
+  <section>
+    <h2>2. Conversation</h2>
+    <div class="row">
+      <input id="otherUserId" type="number" placeholder="Other user's ID (to start a new chat)" />
+      <button id="createBtn" class="ghost" disabled>Create / open</button>
+    </div>
+    <div class="row">
+      <select id="convSelect" disabled><option value="">No conversations yet</option></select>
+      <button id="refreshBtn" class="ghost" disabled>Refresh list</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>3. Real-time chat</h2>
+    <div class="row">
+      <button id="connectBtn" disabled>Connect &amp; subscribe</button>
+      <button id="disconnectBtn" class="ghost" disabled>Disconnect</button>
+    </div>
+    <div id="wsStatus" class="status">Disconnected</div>
+    <div id="chat" style="margin-top:10px"></div>
+    <div class="row" style="margin-top:10px">
+      <input id="text" placeholder="Type a message and press Enter" disabled />
+      <button id="sendBtn" disabled>Send</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Log</h2>
+    <pre id="log"></pre>
+  </section>
+</main>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  var token = null, me = null, stomp = null, subscribedConv = null;
+
+  $('base').value = location.protocol.indexOf('http') === 0 ? location.origin : 'http://localhost:8080';
+  $('deviceId').value = 'device-' + Math.random().toString(36).slice(2, 8);
+
+  function log(line) {
+    var el = $('log');
+    el.textContent += new Date().toLocaleTimeString() + '  ' + line + '\n';
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function setStatus(id, text, cls) {
+    var el = $(id);
+    el.textContent = text;
+    el.className = 'status' + (cls ? ' ' + cls : '');
+  }
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function fmtTime(t) {
+    if (Array.isArray(t)) return pad(t[3] || 0) + ':' + pad(t[4] || 0);
+    return t ? String(t).slice(11, 16) : '';
+  }
+
+  function addSys(text, isErr) {
+    var d = document.createElement('div');
+    d.className = 'sys' + (isErr ? ' err' : '');
+    d.textContent = text;
+    $('chat').appendChild(d);
+    $('chat').scrollTop = $('chat').scrollHeight;
+  }
+
+  function addMsg(m) {
+    var d = document.createElement('div');
+    d.className = 'msg ' + (me && m.senderId === me.userId ? 'mine' : 'theirs');
+    d.appendChild(document.createTextNode(m.content));
+    var s = document.createElement('small');
+    s.textContent = m.senderName + ' · ' + fmtTime(m.sentAt);
+    d.appendChild(s);
+    $('chat').appendChild(d);
+    $('chat').scrollTop = $('chat').scrollHeight;
+  }
+
+  function api(path, options) {
+    options = options || {};
+    options.headers = Object.assign({ 'Authorization': 'Bearer ' + token }, options.headers || {});
+    return fetch($('base').value.replace(/\/$/, '') + path, options).then(function (r) {
+      return r.text().then(function (body) {
+        var data; try { data = JSON.parse(body); } catch (e) { data = body; }
+        if (!r.ok) throw new Error((data && data.message) || (typeof data === 'string' && data) || ('HTTP ' + r.status));
+        return data;
+      });
+    });
+  }
+
+  // ---------- Login ----------
+  $('loginBtn').onclick = function () {
+    var base = $('base').value.replace(/\/$/, '');
+    setStatus('loginStatus', 'Logging in...');
+    fetch(base + '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Device-Id': $('deviceId').value.trim() },
+      body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value })
+    }).then(function (r) {
+      return r.text().then(function (body) {
+        var data; try { data = JSON.parse(body); } catch (e) { data = body; }
+        if (!r.ok) throw new Error((data && data.message) || (typeof data === 'string' && data) || ('HTTP ' + r.status));
+        return data;
+      });
+    }).then(function (data) {
+      token = data.token; me = data;
+      setStatus('loginStatus', 'Logged in as ' + data.name + ' (userId ' + data.userId + ', connectId ' + data.connectId + ')', 'ok');
+      log('Login OK. userId=' + data.userId);
+      ['createBtn', 'refreshBtn', 'connectBtn', 'convSelect'].forEach(function (id) { $(id).disabled = false; });
+      loadConversations();
+    }).catch(function (e) {
+      setStatus('loginStatus', 'Login failed: ' + e.message, 'err');
+      log('Login failed: ' + e.message);
+    });
+  };
+
+  // ---------- Conversations ----------
+  function loadConversations(selectId) {
+    return api('/api/chat/conversations').then(function (list) {
+      var sel = $('convSelect');
+      sel.innerHTML = '';
+      if (!list.length) {
+        sel.innerHTML = '<option value="">No conversations yet</option>';
+        return;
+      }
+      list.forEach(function (c) {
+        var o = document.createElement('option');
+        o.value = c.id;
+        o.textContent = '#' + c.id + '  with ' + c.otherUserName + ' (userId ' + c.otherUserId + ')';
+        sel.appendChild(o);
+      });
+      if (selectId) sel.value = selectId;
+      log('Loaded ' + list.length + ' conversation(s)');
+    }).catch(function (e) { log('Load conversations failed: ' + e.message); });
+  }
+
+  $('refreshBtn').onclick = function () { loadConversations(); };
+
+  $('createBtn').onclick = function () {
+    var id = $('otherUserId').value;
+    if (!id) return;
+    api('/api/chat/conversations/' + id, { method: 'POST' }).then(function (c) {
+      log('Conversation ready: #' + c.id);
+      return loadConversations(c.id);
+    }).catch(function (e) { log('Create failed: ' + e.message); });
+  };
+
+  function loadHistory(convId) {
+    $('chat').innerHTML = '';
+    return api('/api/chat/conversations/' + convId + '/messages').then(function (msgs) {
+      msgs.forEach(addMsg);
+      addSys('--- history loaded (' + msgs.length + ') ---');
+    });
+  }
+
+  // ---------- WebSocket / STOMP ----------
+  function setConnected(on) {
+    $('connectBtn').disabled = on;
+    $('disconnectBtn').disabled = !on;
+    $('text').disabled = !on;
+    $('sendBtn').disabled = !on;
+  }
+
+  $('connectBtn').onclick = function () {
+    var convId = $('convSelect').value;
+    if (!convId) { setStatus('wsStatus', 'Select a conversation first', 'err'); return; }
+
+    var wsUrl = $('base').value.replace(/\/$/, '').replace(/^http/, 'ws') + '/ws';
+    setStatus('wsStatus', 'Connecting to ' + wsUrl + ' ...');
+
+    stomp = new StompJs.Client({
+      brokerURL: wsUrl,
+      connectHeaders: { Authorization: 'Bearer ' + token },
+      reconnectDelay: 0,
+      onConnect: function () {
+        subscribedConv = convId;
+        setConnected(true);
+        setStatus('wsStatus', 'Connected. Listening on /topic/conversations/' + convId, 'ok');
+        log('STOMP connected');
+
+        stomp.subscribe('/topic/conversations/' + convId, function (frame) {
+          log('RECEIVED ' + frame.body);
+          addMsg(JSON.parse(frame.body));
+        });
+
+        stomp.subscribe('/user/queue/errors', function (frame) {
+          log('SERVER ERROR: ' + frame.body);
+          addSys('Error: ' + frame.body, true);
+        });
+
+        loadHistory(convId).catch(function (e) { log('History failed: ' + e.message); });
+      },
+      onStompError: function (frame) {
+        var msg = (frame.headers && frame.headers.message) || 'STOMP error';
+        setStatus('wsStatus', 'Error: ' + msg, 'err');
+        log('STOMP ERROR: ' + msg);
+        setConnected(false);
+      },
+      onWebSocketError: function () {
+        setStatus('wsStatus', 'WebSocket error (server running ah? URL correct ah?)', 'err');
+        log('WebSocket error');
+      },
+      onWebSocketClose: function () {
+        setConnected(false);
+        if (subscribedConv) setStatus('wsStatus', 'Disconnected');
+      }
+    });
+    stomp.activate();
+  };
+
+  $('disconnectBtn').onclick = function () {
+    if (stomp) stomp.deactivate();
+    subscribedConv = null;
+    setConnected(false);
+    setStatus('wsStatus', 'Disconnected');
+    log('Disconnected');
+  };
+
+  function send() {
+    var text = $('text').value.trim();
+    if (!text || !stomp || !stomp.connected) return;
+    var payload = { conversationId: Number(subscribedConv), content: text };
+    stomp.publish({ destination: '/app/chat.send', body: JSON.stringify(payload) });
+    log('SENT ' + JSON.stringify(payload));
+    $('text').value = '';
+  }
+
+  $('sendBtn').onclick = send;
+  $('text').addEventListener('keydown', function (e) { if (e.key === 'Enter') send(); });
+})();
+</script>
+</body>
+</html>

@@ -1,18 +1,17 @@
 
 package com.connectly.connectly.dto;
 
+import com.connectly.connectly.entity.MessageStatus;
 import java.time.LocalDateTime;
 
 public record MessageResponse(
-
-    Long id,
-
-    Long senderId,
-
-    String senderName,
-
-    String content,
-
-    LocalDateTime sentAt
-
-) {}
+        Long id,
+        Long senderId,
+        String senderName,
+        String content,
+        LocalDateTime sentAt,
+        MessageStatus status,
+        LocalDateTime deliveredAt,
+        LocalDateTime readAt
+) {
+}

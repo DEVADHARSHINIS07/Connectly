@@ -1,4 +1,3 @@
-
 package com.connectly.connectly.exception;
 
 import org.springframework.http.HttpStatus;
@@ -66,6 +65,17 @@ public class GlobalExceptionHandler {
         );
     }
 
+    // Illegal State (device rules etc.)
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<Map<String, Object>> handleIllegalState(
+            IllegalStateException ex) {
+
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                ex.getMessage()
+        );
+    }
+
     // Invalid Request Body
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Map<String, Object>> handleUnreadable(
@@ -81,6 +91,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGeneral(
             Exception ex) {
+
+        ex.printStackTrace();
 
         return buildResponse(
                 HttpStatus.INTERNAL_SERVER_ERROR,
