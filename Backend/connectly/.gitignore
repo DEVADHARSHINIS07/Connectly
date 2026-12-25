@@ -34,3 +34,23 @@ build/
 
 # Application secrets
 src/main/resources/application.properties
+
+# Maven
+target/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# IDE files
+.idea/
+.vscode/
+*.iml
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Uploaded chat media (stored outside static resources)
+uploads/

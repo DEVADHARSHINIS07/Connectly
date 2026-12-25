@@ -1,0 +1,1861 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connectly Real-time Test</title>
+<script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js"></script>
+
+<style>
+:root {
+  --bg:#f5f6f8; --card:#ffffff; --text:#1d2330; --muted:#6b7385;
+  --line:#dde1e8; --accent:#2f6fed; --accent-text:#ffffff;
+  --mine:#dce8ff; --theirs:#eef0f4; --ok:#1a8d4b; --err:#c93a3a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:#14161b; --card:#1d2027; --text:#e8eaf0; --muted:#98a0b3;
+    --line:#2e323c; --accent:#5b8cff; --accent-text:#0b1020;
+    --mine:#243a66; --theirs:#2a2e38; --ok:#4cc27f; --err:#ff7b7b;
+  }
+}
+* { box-sizing:border-box; }
+body {
+  margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+  background:var(--bg); color:var(--text);
+}
+main {
+  max-width:760px; margin:0 auto; padding:16px;
+  display:grid; gap:14px;
+}
+h1 { font-size:20px; margin:4px 0 0; }
+.sub { color:var(--muted); font-size:13px; margin:0; }
+section {
+  background:var(--card); border:1px solid var(--line);
+  border-radius:12px; padding:14px;
+}
+h2 { font-size:14px; margin:0 0 10px; }
+.row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+input,select {
+  flex:1 1 160px; padding:9px 10px; border-radius:8px;
+  border:1px solid var(--line); background:var(--bg);
+  color:var(--text); font-size:14px; min-width:0;
+}
+button {
+  padding:9px 14px; border-radius:8px; border:0;
+  background:var(--accent); color:var(--accent-text);
+  font-size:14px; cursor:pointer;
+}
+button.ghost {
+  background:transparent; color:var(--text);
+  border:1px solid var(--line);
+}
+button.danger { background:var(--err); color:white; }
+button.small {
+  padding:4px 8px; font-size:11px; margin-top:5px;
+}
+button:disabled { opacity:.45; cursor:not-allowed; }
+
+.status { font-size:13px; color:var(--muted); margin-top:4px; }
+.status.ok { color:var(--ok); }
+.status.err { color:var(--err); }
+
+#presenceStatus {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  min-height:22px;
+  font-size:13px;
+  margin-top:7px;
+}
+.presence-dot {
+  width:9px;
+  height:9px;
+  border-radius:50%;
+  display:inline-block;
+  background:var(--muted);
+}
+.presence-dot.online { background:var(--ok); }
+.presence-dot.offline { background:var(--muted); }
+
+#chat {
+  height:340px; overflow-y:auto; display:flex;
+  flex-direction:column; gap:8px; padding:10px;
+  background:var(--bg); border-radius:8px;
+  border:1px solid var(--line);
+}
+.msg {
+  max-width:85%; padding:8px 11px; border-radius:12px;
+  font-size:14px; word-wrap:break-word;
+}
+.msg small {
+  display:block; color:var(--muted);
+  font-size:11px; margin-top:3px;
+}
+.msg.mine { align-self:flex-end; background:var(--mine); }
+.msg.theirs { align-self:flex-start; background:var(--theirs); }
+.msg.deleted { font-style:italic; color:var(--muted); }
+.msg-actions {
+  display:flex; flex-wrap:wrap; gap:5px; margin-top:5px;
+}
+.sys { align-self:center; font-size:12px; color:var(--muted); }
+.sys.err { color:var(--err); }
+#typingIndicator {
+  min-height:20px; margin:7px 2px;
+  font-size:13px; font-style:italic; color:var(--muted);
+}
+#log {
+  font-family:ui-monospace,Menlo,Consolas,monospace;
+  font-size:12px; color:var(--muted); max-height:160px;
+  overflow-y:auto; white-space:pre-wrap; margin:0;
+}
+</style>
+</head>
+
+<body>
+<main>
+
+<div>
+  <h1>Connectly real-time test</h1>
+  <p class="sub">
+    Open two browser tabs: User A in one tab and User B in another tab.
+  </p>
+</div>
+
+<section>
+  <h2>1. Login</h2>
+  <div class="row">
+    <input id="base" placeholder="Server URL">
+  </div>
+  <div class="row">
+    <input id="email" type="email" placeholder="Email">
+    <input id="password" type="password" placeholder="Password">
+    <input id="deviceId" placeholder="Device ID">
+  </div>
+  <div class="row">
+    <button id="loginBtn">Login</button>
+  </div>
+  <div id="loginStatus" class="status">Not logged in</div>
+</section>
+
+<section>
+  <h2>2. Conversation</h2>
+  <div class="row">
+    <input id="otherUserId" type="number" placeholder="Other user's ID">
+    <button id="createBtn" class="ghost" disabled>Create / open</button>
+  </div>
+  <div class="row">
+    <input id="groupName" placeholder="New group name">
+    <input id="groupMemberIds" placeholder="Member user IDs (comma separated)">
+    <button id="createGroupBtn" class="ghost" disabled>Create group</button>
+  </div>
+  <div class="row">
+    <select id="convSelect" disabled>
+      <option value="">No conversations yet</option>
+    </select>
+    <button id="refreshBtn" class="ghost" disabled>Refresh list</button>
+    <button id="archivedBtn" class="ghost" disabled>Show archived</button>
+  </div>
+  <div class="row">
+    <button id="archiveBtn" class="ghost" disabled>Archive</button>
+    <button id="pinBtn" class="ghost" disabled>Pin</button>
+    <button id="muteBtn" class="ghost" disabled>Mute</button>
+    <button id="clearChatBtn" class="ghost" disabled>Clear chat</button>
+    <button id="deleteConversationBtn" class="danger" disabled>Delete conversation</button>
+  </div>
+  <div class="row">
+    <button id="blockUserBtn" class="ghost" disabled>Block direct user</button>
+    <button id="unblockUserBtn" class="ghost" disabled>Unblock direct user</button>
+    <button id="blockedListBtn" class="ghost" disabled>Show blocked users</button>
+  </div>
+  <div class="row">
+    <select id="onlineVisibility" disabled><option value="EVERYONE">Online: Everyone</option><option value="NOBODY">Online: Nobody</option></select>
+    <select id="lastSeenVisibility" disabled><option value="EVERYONE">Last seen: Everyone</option><option value="NOBODY">Last seen: Nobody</option></select>
+    <button id="savePrivacyBtn" class="ghost" disabled>Save privacy</button>
+    <select id="messageNotifications" disabled><option value="true">Message notifications: On</option><option value="false">Message notifications: Off</option></select>
+    <select id="browserNotifications" disabled><option value="true">Browser notifications: On</option><option value="false">Browser notifications: Off</option></select>
+    <select id="soundEnabled" disabled><option value="true">Sound: On</option><option value="false">Sound: Off</option></select>
+    <button id="saveNotificationPreferencesBtn" class="ghost" disabled>Save notification preferences</button>
+    <button id="enableNotificationsBtn" class="ghost" disabled>Allow browser notifications</button>
+  </div>
+  <div class="row">
+    <input id="disappearingSeconds" type="number" min="0" max="2592000" placeholder="Disappearing seconds (0=off)">
+    <button id="saveDisappearingBtn" class="ghost" disabled>Set disappearing</button>
+    <button id="showPinnedBtn" class="ghost" disabled>Show pinned messages</button>
+    <input id="unpinMessageId" type="number" placeholder="Message ID to unpin">
+    <button id="unpinBtn" class="ghost" disabled>Unpin</button>
+    <input id="restoreConversationId" type="number" placeholder="Deleted conversation ID">
+    <button id="restoreConversationBtn" class="ghost" disabled>Restore conversation</button>
+  </div>
+  <div class="row">
+    <input id="scheduleText" placeholder="Scheduled message text">
+    <input id="scheduleAt" type="datetime-local">
+    <button id="scheduleBtn" class="ghost" disabled>Schedule</button>
+    <button id="scheduledListBtn" class="ghost" disabled>My scheduled messages</button>
+    <input id="cancelScheduledId" type="number" placeholder="Scheduled message ID">
+    <button id="cancelScheduledBtn" class="ghost" disabled>Cancel scheduled</button>
+  </div>
+  <div class="row">
+    <input id="groupManageUserId" type="number" placeholder="Group member user ID">
+    <button id="addGroupMemberBtn" class="ghost" disabled>Add member</button>
+    <button id="removeGroupMemberBtn" class="ghost" disabled>Remove member</button>
+    <select id="groupMemberRole" disabled><option value="MEMBER">MEMBER</option><option value="ADMIN">ADMIN</option></select>
+    <button id="updateGroupRoleBtn" class="ghost" disabled>Update member role</button>
+    <button id="listGroupMembersBtn" class="ghost" disabled>List members</button>
+    <button id="renameGroupBtn" class="ghost" disabled>Rename group</button>
+  </div>
+</section>
+
+<section>
+  <h2>3. Real-time chat</h2>
+
+  <div class="row">
+    <button id="connectBtn" disabled>Connect &amp; subscribe</button>
+    <button id="disconnectBtn" class="ghost" disabled>Disconnect</button>
+  </div>
+
+  <div id="wsStatus" class="status">Disconnected</div>
+
+  <div id="presenceStatus">
+    <span class="presence-dot"></span>
+    <span id="presenceText">Presence: Waiting for connection...</span>
+  </div>
+
+  <div id="typingIndicator"></div>
+  <div class="row">
+    <input id="searchQuery" placeholder="Search messages in this conversation">
+    <input id="searchFrom" type="datetime-local" title="Search from">
+    <input id="searchTo" type="datetime-local" title="Search to">
+    <button id="searchBtn" class="ghost" disabled>Search</button>
+    <button id="clearSearchBtn" class="ghost" disabled>Show chat</button>
+  </div>
+  <div class="row">
+    <button id="loadOlderBtn" class="ghost" disabled style="display:none">Load older messages</button>
+    <span id="replyStatus" class="status"></span>
+  </div>
+  <div id="chat" style="margin-top:10px"></div>
+
+  <div class="row" style="margin-top:10px">
+    <button id="readBtn" class="ghost" disabled>
+      Mark conversation as read
+    </button>
+  </div>
+
+  <div class="row" style="margin-top:10px">
+    <input id="text" placeholder="Type a message and press Enter" disabled>
+    <button id="sendBtn" disabled>Send</button>
+  </div>
+  <div class="row">
+    <input id="attachmentFile" type="file" disabled>
+    <select id="attachmentType" disabled>
+      <option value="IMAGE">Image</option><option value="VIDEO">Video</option>
+      <option value="DOCUMENT" selected>Document</option><option value="AUDIO">Audio</option>
+      <option value="VOICE">Voice message</option>
+    </select>
+    <input id="attachmentCaption" placeholder="Optional caption" disabled>
+    <button id="uploadBtn" class="ghost" disabled>Upload</button>
+    <button id="recordVoiceBtn" class="ghost" disabled>Record voice</button>
+  </div>
+</section>
+
+<section>
+  <h2>Log</h2>
+  <pre id="log"></pre>
+</section>
+
+</main>
+
+<script>
+(function () {
+
+  var $ = function (id) {
+    return document.getElementById(id);
+  };
+
+  var token = null;
+  var me = null;
+  var stomp = null;
+  var subscribedConv = null;
+  var messageElements = {};
+  var replyToMessageId = null;
+  var currentHistoryPage = 0;
+  var hasOlderMessages = false;
+  var conversationData = {};
+  var showingArchived = false;
+  var notificationPreferences = { messageNotifications: true, browserNotifications: true, soundEnabled: true };
+  var voiceRecorder = null;
+  var voiceChunks = [];
+  var typingActive = false;
+  var typingTimer = null;
+  var remoteTypingTimer = null;
+  var conversationSubscription = null;
+
+  $('base').value =
+    location.protocol.indexOf('http') === 0
+      ? location.origin
+      : 'http://localhost:8080';
+
+  $('deviceId').value =
+    'device-' + Math.random().toString(36).slice(2, 8);
+
+  function log(line) {
+    var el = $('log');
+    el.textContent +=
+      new Date().toLocaleTimeString() + '  ' + line + '\n';
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function setStatus(id, text, cls) {
+    var el = $(id);
+    el.textContent = text;
+    el.className = 'status' + (cls ? ' ' + cls : '');
+  }
+
+  function pad(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function fmtTime(t) {
+    if (Array.isArray(t)) {
+      return pad(t[3] || 0) + ':' + pad(t[4] || 0);
+    }
+    return t ? String(t).slice(11, 16) : '';
+  }
+
+  function formatLastSeen(value) {
+
+    if (!value) {
+      return 'Not available';
+    }
+
+    if (Array.isArray(value)) {
+
+      var year = value[0];
+      var month = pad(value[1]);
+      var day = pad(value[2]);
+      var hour = pad(value[3] || 0);
+      var minute = pad(value[4] || 0);
+
+      return day + '/' + month + '/' + year +
+             ' ' + hour + ':' + minute;
+    }
+
+    var date = new Date(value);
+
+    if (isNaN(date.getTime())) {
+      return String(value);
+    }
+
+    return date.toLocaleString();
+  }
+
+  function addSys(text, isErr) {
+    var d = document.createElement('div');
+    d.className = 'sys' + (isErr ? ' err' : '');
+    d.textContent = text;
+    $('chat').appendChild(d);
+    $('chat').scrollTop = $('chat').scrollHeight;
+  }
+
+  // =====================================
+  // PRESENCE
+  // =====================================
+
+  var presenceUsers = {};
+
+  function showPresence(event) {
+
+    if (!event || !me) return;
+
+    if (Number(event.userId) === Number(me.userId)) {
+      return;
+    }
+
+    presenceUsers[event.userId] = event;
+
+    var dot = $('presenceStatus').querySelector('.presence-dot');
+    var text = $('presenceText');
+
+    if (event.online === true) {
+
+      dot.className = 'presence-dot online';
+
+      text.textContent =
+        (event.userName || 'User') + ' is Online';
+
+      log('PRESENCE: ' + (event.userName || 'User') + ' is ONLINE');
+
+    } else {
+
+      dot.className = 'presence-dot offline';
+
+      text.textContent =
+        (event.userName || 'User') +
+        ' is Offline · Last Seen: ' +
+        formatLastSeen(event.lastSeen);
+
+      log(
+        'PRESENCE: ' +
+        (event.userName || 'User') +
+        ' is OFFLINE · Last Seen: ' +
+        formatLastSeen(event.lastSeen)
+      );
+    }
+  }
+
+  function handlePresenceEvent(event) {
+
+    if (!event || event.type !== 'PRESENCE') {
+      return;
+    }
+
+    if (
+      event.conversationId != null &&
+      Number(event.conversationId) !== Number(subscribedConv)
+    ) {
+      return;
+    }
+
+    showPresence(event);
+  }
+
+  function refreshPresence(convId) {
+
+    if (!token || !convId) return Promise.resolve();
+
+    var selected = conversationData[Number(convId)];
+    var presencePath = selected && selected.type === 'GROUP'
+      ? '/api/presence/conversations/' + convId + '/members'
+      : '/api/presence/conversations/' + convId;
+    return api(presencePath).then(function (user) {
+
+      if (Array.isArray(user)) {
+        var onlineCount = user.filter(function (member) { return member.online; }).length;
+        $('presenceStatus').querySelector('.presence-dot').className = 'presence-dot' + (onlineCount > 1 ? ' online' : '');
+        $('presenceText').textContent = 'Group presence: ' + onlineCount + '/' + user.length + ' online';
+        log('Group presence loaded: ' + JSON.stringify(user));
+        return;
+      }
+
+      // PresenceController returns one PresenceResponse object,
+      // not an array.
+      if (!user || user.userId == null) {
+        log('Presence response is empty or invalid: ' + JSON.stringify(user));
+        $('presenceStatus').querySelector('.presence-dot').className =
+          'presence-dot';
+        $('presenceText').textContent = 'Presence unavailable';
+        return;
+      }
+
+      showPresence(user);
+      log('Initial presence loaded for conversation #' + convId);
+
+    }).catch(function (e) {
+
+      log('Presence loading failed: ' + e.message);
+
+      $('presenceStatus').querySelector('.presence-dot').className =
+        'presence-dot';
+      $('presenceText').textContent = 'Presence unavailable';
+
+    });
+  }
+
+  // =====================================
+  // MESSAGE RENDERING
+  // =====================================
+
+  function renderMessageContent(entry, content, edited, deleted) {
+
+    var d = entry.element;
+    var oldContent = d.querySelector('.message-content');
+
+    if (oldContent) {
+      oldContent.remove();
+    }
+
+    var contentElement = document.createElement('div');
+    contentElement.className = 'message-content';
+    contentElement.textContent = content || '';
+
+    if (deleted) {
+      contentElement.classList.add('deleted');
+    }
+
+    d.insertBefore(contentElement, d.firstChild);
+
+    entry.deleted = !!deleted;
+    entry.edited = !!edited;
+
+    var small = d.querySelector('small');
+
+    if (small) {
+      var baseText = entry.senderName + ' · ' + entry.time;
+
+      if (entry.edited && !entry.deleted) {
+        baseText += ' · Edited';
+      }
+
+      if (entry.mine) {
+        baseText += ' · ' + (entry.status || 'SENT');
+      }
+
+      small.textContent = baseText;
+    }
+
+    var actions = d.querySelector('.msg-actions');
+
+    if (actions) {
+      actions.style.display = deleted ? 'none' : 'flex';
+    }
+  }
+
+  function addMsg(m, prepend) {
+
+    if (!m || m.id == null) return;
+
+    if (messageElements[m.id]) {
+      return;
+    }
+
+    var isMine = me && Number(m.senderId) === Number(me.userId);
+
+    var d = document.createElement('div');
+    d.className = 'msg ' + (isMine ? 'mine' : 'theirs');
+    d.dataset.messageId = m.id;
+
+    var contentElement = document.createElement('div');
+    contentElement.className = 'message-content';
+    contentElement.textContent = m.content || '';
+
+    d.appendChild(contentElement);
+
+    (m.attachments || []).forEach(function (attachment) {
+      var link = document.createElement('a');
+      link.href = $('base').value.replace(/\/$/, '') + attachment.downloadUrl;
+      link.textContent = '📎 ' + attachment.originalName + ' (' + attachment.attachmentType + ')';
+      link.rel = 'noopener';
+      link.style.display = 'block'; link.style.marginTop = '5px'; link.style.color = 'var(--accent)';
+      link.onclick = function (event) {
+        event.preventDefault();
+        fetch(link.href, { headers: { 'Authorization': 'Bearer ' + token } })
+          .then(function (response) { if (!response.ok) throw new Error('Download failed: HTTP ' + response.status); return response.blob(); })
+          .then(function (blob) {
+            var objectUrl = URL.createObjectURL(blob);
+            if (attachment.attachmentType === 'IMAGE') {
+              var img = document.createElement('img'); img.src = objectUrl; img.alt = attachment.originalName; img.style.maxWidth = '220px'; img.style.display = 'block'; d.insertBefore(img, s);
+            } else if (attachment.attachmentType === 'VIDEO') {
+              var video = document.createElement('video'); video.src = objectUrl; video.controls = true; video.style.maxWidth = '260px'; video.style.display = 'block'; d.insertBefore(video, s);
+            } else if (attachment.attachmentType === 'AUDIO' || attachment.attachmentType === 'VOICE') {
+              var audio = document.createElement('audio'); audio.src = objectUrl; audio.controls = true; audio.style.display = 'block'; d.insertBefore(audio, s);
+            } else {
+              var a = document.createElement('a'); a.href = objectUrl; a.download = attachment.originalName; a.click();
+            }
+          }).catch(function (error) { log(error.message); });
+      };
+      d.appendChild(link);
+    });
+
+    if (m.forwarded) {
+      var forwardedLabel = document.createElement('div');
+      forwardedLabel.className = 'sub';
+      forwardedLabel.textContent = 'Forwarded';
+      d.insertBefore(forwardedLabel, contentElement);
+    }
+
+    if (m.replyToMessageId) {
+      var replyLabel = document.createElement('div');
+      replyLabel.className = 'sub';
+      replyLabel.textContent = 'Replying to: ' + (m.replyToContent || ('message #' + m.replyToMessageId));
+      d.insertBefore(replyLabel, contentElement);
+    }
+
+    var s = document.createElement('small');
+
+    s.textContent =
+      (m.senderName || 'User') + ' · ' + fmtTime(m.sentAt);
+
+    if (m.editedAt) {
+      s.textContent += ' · Edited';
+    }
+
+    if (isMine) {
+      s.textContent += ' · ' + (m.status || 'SENT');
+    }
+
+    d.appendChild(s);
+
+    var reactionLine = document.createElement('div');
+    reactionLine.className = 'sub reaction-summary';
+    reactionLine.textContent = (m.reactions || []).map(function (r) {
+      return r.emoji + ' ' + r.count;
+    }).join('   ');
+    if (reactionLine.textContent) d.appendChild(reactionLine);
+
+    var entry = {
+      element: d,
+      mine: !!isMine,
+      senderName: m.senderName || 'User',
+      time: fmtTime(m.sentAt),
+      status: m.status || 'SENT',
+      edited: !!m.editedAt,
+      deleted: !!(m.deletedForEveryone || m.expired)
+    };
+
+    messageElements[m.id] = entry;
+
+    if (!entry.deleted) {
+
+      var actions = document.createElement('div');
+      actions.className = 'msg-actions';
+
+      if (entry.mine) {
+
+        var editButton = document.createElement('button');
+        editButton.className = 'ghost small';
+        editButton.textContent = 'Edit';
+
+        editButton.onclick = function () {
+
+          var currentText =
+            d.querySelector('.message-content').textContent;
+
+          var newText = prompt('Enter updated message:', currentText);
+
+          if (newText === null) return;
+
+          newText = newText.trim();
+
+          if (!newText) {
+            alert('Message cannot be empty.');
+            return;
+          }
+
+          if (newText.length > 4000) {
+            alert('Maximum message length is 4000 characters.');
+            return;
+          }
+
+          if (!stomp || !stomp.connected) {
+            alert('WebSocket is not connected.');
+            return;
+          }
+
+          stomp.publish({
+            destination: '/app/chat.edit',
+            body: JSON.stringify({
+              messageId: Number(m.id),
+              content: newText
+            })
+          });
+
+          log('EDIT request sent for message #' + m.id);
+        };
+
+        actions.appendChild(editButton);
+
+        var everyoneButton = document.createElement('button');
+        everyoneButton.className = 'danger small';
+        everyoneButton.textContent = 'Delete for Everyone';
+
+        everyoneButton.onclick = function () {
+
+          if (!confirm('Delete this message for everyone?')) return;
+
+          if (!stomp || !stomp.connected) {
+            alert('WebSocket is not connected.');
+            return;
+          }
+
+          stomp.publish({
+            destination: '/app/chat.deleteForEveryone',
+            body: JSON.stringify({
+              messageId: Number(m.id)
+            })
+          });
+
+          log('Delete for everyone requested: #' + m.id);
+        };
+
+        actions.appendChild(everyoneButton);
+      }
+
+      var replyButton = document.createElement('button');
+      replyButton.className = 'ghost small';
+      replyButton.textContent = 'Reply';
+      replyButton.onclick = function () {
+        replyToMessageId = Number(m.id);
+        $('replyStatus').textContent = 'Replying to message #' + m.id + ' — click Send to reply';
+        $('text').focus();
+      };
+      actions.appendChild(replyButton);
+
+      var reactionButton = document.createElement('button');
+      reactionButton.className = 'ghost small';
+      reactionButton.textContent = 'React';
+      reactionButton.onclick = function () {
+        var emoji = prompt('Enter one emoji (example: 👍, ❤️, 😂):', '👍');
+        if (!emoji || !emoji.trim()) return;
+        if (!stomp || !stomp.connected) { alert('Connect WebSocket first.'); return; }
+        stomp.publish({ destination: '/app/chat.react', body: JSON.stringify({ messageId: Number(m.id), emoji: emoji.trim() }) });
+      };
+      actions.appendChild(reactionButton);
+
+      var removeReactionButton = document.createElement('button');
+      removeReactionButton.className = 'ghost small'; removeReactionButton.textContent = 'Remove reaction';
+      removeReactionButton.onclick = function () {
+        var emoji = prompt('Which emoji do you want to remove?', '👍');
+        if (!emoji) return;
+        api('/api/chat/messages/' + m.id + '/reactions?emoji=' + encodeURIComponent(emoji), { method: 'DELETE' })
+          .then(function (updated) {
+            var line = d.querySelector('.reaction-summary');
+            if (line) line.textContent = (updated.reactions || []).map(function (r) { return r.emoji + ' ' + r.count; }).join('   ');
+          }).catch(function (e) { log('Remove reaction failed: ' + e.message); });
+      };
+      actions.appendChild(removeReactionButton);
+
+      var forwardButton = document.createElement('button');
+      forwardButton.className = 'ghost small';
+      forwardButton.textContent = 'Forward';
+      forwardButton.onclick = function () {
+        var targetId = prompt('Enter target conversation ID:');
+        if (!targetId || !/^\d+$/.test(targetId)) return;
+        api('/api/chat/messages/' + m.id + '/forward', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ targetConversationId: Number(targetId) })
+        }).then(function (forwarded) {
+          log('Forwarded message #' + m.id + ' to conversation #' + targetId);
+          if (Number(targetId) === Number(subscribedConv)) addMsg(forwarded);
+        }).catch(function (e) { log('Forward failed: ' + e.message); });
+      };
+      actions.appendChild(forwardButton);
+
+      var pinButton = document.createElement('button');
+      pinButton.className = 'ghost small'; pinButton.textContent = 'Pin';
+      pinButton.onclick = function () {
+        api('/api/chat/messages/' + m.id + '/pin', { method: 'POST' })
+          .then(function () { log('Pinned message #' + m.id); })
+          .catch(function (e) { log('Pin failed: ' + e.message); });
+      };
+      actions.appendChild(pinButton);
+
+      var meButton = document.createElement('button');
+      meButton.className = 'ghost small';
+      meButton.textContent = 'Delete for Me';
+
+      meButton.onclick = function () {
+
+        if (!confirm('Delete this message for you?')) return;
+
+        if (!stomp || !stomp.connected) {
+          alert('WebSocket is not connected.');
+          return;
+        }
+
+        stomp.publish({
+          destination: '/app/chat.deleteForMe',
+          body: JSON.stringify({
+            messageId: Number(m.id)
+          })
+        });
+
+        log('Delete for me requested: #' + m.id);
+      };
+
+      actions.appendChild(meButton);
+      d.appendChild(actions);
+    }
+
+    if (prepend) $('chat').insertBefore(d, $('chat').firstChild);
+    else $('chat').appendChild(d);
+
+    if (entry.deleted) {
+      renderMessageContent(entry, m.expired ? 'This message has expired' : 'This message was deleted', false, true);
+    }
+
+    $('chat').scrollTop = $('chat').scrollHeight;
+  }
+
+  // =====================================
+  // MESSAGE STATUS
+  // =====================================
+
+  function updateMessageStatus(event) {
+
+    var entry = messageElements[event.messageId];
+
+    if (entry && entry.mine) {
+
+      entry.status = event.status;
+
+      var small = entry.element.querySelector('small');
+
+      if (small) {
+        var baseText = entry.senderName + ' · ' + entry.time;
+
+        if (entry.edited) {
+          baseText += ' · Edited';
+        }
+
+        small.textContent = baseText + ' · ' + event.status;
+      }
+    }
+  }
+
+  // =====================================
+  // EDIT / DELETE EVENTS
+  // =====================================
+
+  function handleMessageChange(event) {
+
+    if (!event || !event.action) return;
+
+    var entry = messageElements[event.messageId];
+
+    log('MESSAGE CHANGE: ' + JSON.stringify(event));
+
+    if (event.action === 'REACTION_UPDATED') {
+      if (entry && event.message) {
+        var line = entry.element.querySelector('.reaction-summary');
+        var summary = (event.message.reactions || []).map(function (r) {
+          return r.emoji + ' ' + r.count;
+        }).join('   ');
+        if (!line) {
+          line = document.createElement('div');
+          line.className = 'sub reaction-summary';
+          entry.element.appendChild(line);
+        }
+        line.textContent = summary;
+      }
+      return;
+    }
+
+    if (event.action === 'DELETED_FOR_ME') {
+
+      if (entry) {
+        entry.element.remove();
+        delete messageElements[event.messageId];
+      }
+
+      log('Message deleted for current user: #' + event.messageId);
+      return;
+    }
+
+    if (event.action === 'EDITED') {
+
+      if (entry && event.message) {
+
+        entry.status = event.message.status || entry.status;
+
+        renderMessageContent(
+          entry,
+          event.message.content,
+          true,
+          false
+        );
+
+        log('Message edited: #' + event.messageId);
+
+      } else if (event.message) {
+
+        addMsg(event.message);
+      }
+
+      return;
+    }
+
+    if (event.action === 'DELETED_FOR_EVERYONE' || event.action === 'EXPIRED') {
+
+      if (entry) {
+
+        renderMessageContent(
+          entry,
+          event.action === 'EXPIRED' ? 'This message has expired' : 'This message was deleted',
+          false,
+          true
+        );
+
+      } else if (event.message) {
+
+        addMsg(event.message);
+      }
+
+      log('Message deleted for everyone: #' + event.messageId);
+    }
+  }
+
+  // =====================================
+  // API
+  // =====================================
+
+  function api(path, options) {
+
+    options = options || {};
+
+    options.headers = Object.assign(
+      { 'Authorization': 'Bearer ' + token },
+      options.headers || {}
+    );
+
+    return fetch(
+      $('base').value.replace(/\/$/, '') + path,
+      options
+    ).then(function (r) {
+
+      return r.text().then(function (body) {
+
+        var data;
+
+        try {
+          data = JSON.parse(body);
+        } catch (e) {
+          data = body;
+        }
+
+        if (!r.ok) {
+          throw new Error(
+            (data && data.message) ||
+            (typeof data === 'string' && data) ||
+            ('HTTP ' + r.status)
+          );
+        }
+
+        return data;
+      });
+    });
+  }
+
+  // =====================================
+  // LOGIN
+  // =====================================
+
+  $('loginBtn').onclick = function () {
+
+    var base = $('base').value.replace(/\/$/, '');
+
+    setStatus('loginStatus', 'Logging in...');
+
+    fetch(base + '/api/auth/login', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Device-Id': $('deviceId').value.trim()
+      },
+      body: JSON.stringify({
+        email: $('email').value.trim(),
+        password: $('password').value
+      })
+    }).then(function (r) {
+
+      return r.text().then(function (body) {
+
+        var data;
+
+        try {
+          data = JSON.parse(body);
+        } catch (e) {
+          data = body;
+        }
+
+        if (!r.ok) {
+          throw new Error(
+            (data && data.message) ||
+            (typeof data === 'string' && data) ||
+            ('HTTP ' + r.status)
+          );
+        }
+
+        return data;
+      });
+
+    }).then(function (data) {
+
+      token = data.token;
+      me = data;
+
+      setStatus(
+        'loginStatus',
+        'Logged in as ' + data.name +
+        ' (userId ' + data.userId +
+        ', connectId ' + data.connectId + ')',
+        'ok'
+      );
+
+      log('Login OK. userId=' + data.userId);
+
+      [
+        'createBtn',
+        'refreshBtn',
+        'connectBtn',
+        'convSelect',
+        'searchBtn',
+        'clearSearchBtn',
+        'createGroupBtn',
+        'archivedBtn',
+        'blockUserBtn','unblockUserBtn','blockedListBtn','onlineVisibility','lastSeenVisibility','savePrivacyBtn','enableNotificationsBtn','messageNotifications','browserNotifications','soundEnabled','saveNotificationPreferencesBtn',
+        'saveDisappearingBtn','showPinnedBtn','scheduleBtn','scheduledListBtn','cancelScheduledBtn','unpinBtn','restoreConversationBtn','renameGroupBtn'
+      ].forEach(function (id) {
+        $(id).disabled = false;
+      });
+
+      loadConversations();
+      api('/api/notifications/preferences').then(function (p) { notificationPreferences = p; $('messageNotifications').value = String(p.messageNotifications); $('browserNotifications').value = String(p.browserNotifications); $('soundEnabled').value = String(p.soundEnabled); }).catch(function (e) { log('Notification preferences unavailable: ' + e.message); });
+      api('/api/privacy/settings').then(function (p) { $('onlineVisibility').value = p.onlineVisibility; $('lastSeenVisibility').value = p.lastSeenVisibility; }).catch(function (e) { log('Privacy settings unavailable: ' + e.message); });
+
+    }).catch(function (e) {
+
+      setStatus('loginStatus', 'Login failed: ' + e.message, 'err');
+      log('Login failed: ' + e.message);
+
+    });
+  };
+
+  // =====================================
+  // CONVERSATIONS
+  // =====================================
+
+  function loadConversations(selectId) {
+
+    return api('/api/chat/conversations').then(function (list) {
+
+      var sel = $('convSelect');
+      sel.innerHTML = '';
+
+      if (!list.length) {
+        sel.innerHTML = '<option value="">No conversations yet</option>';
+        return;
+      }
+
+      conversationData = {};
+      list.forEach(function (c) {
+        conversationData[c.id] = c;
+        var o = document.createElement('option');
+
+        o.value = c.id;
+        o.textContent =
+          '#' + c.id + ' ' + (c.type === 'GROUP' ? '[GROUP] ' : '') + c.otherUserName +
+          (c.otherUserId ? ' (userId ' + c.otherUserId + ')' : ' (' + c.memberCount + ' members)');
+
+        sel.appendChild(o);
+      });
+
+      if (selectId) {
+        sel.value = selectId;
+        refreshPresence(selectId);
+      }
+
+      log('Loaded ' + list.length + ' conversation(s)');
+
+    }).catch(function (e) {
+
+      log('Load conversations failed: ' + e.message);
+
+    });
+  }
+
+  $('refreshBtn').onclick = function () {
+    showingArchived = false;
+    loadConversations();
+  };
+
+  $('archivedBtn').onclick = function () {
+    api('/api/chat/conversations/archived').then(function (list) {
+      var sel = $('convSelect'); sel.innerHTML = ''; conversationData = {};
+      list.forEach(function (c) {
+        conversationData[c.id] = c;
+        var option = document.createElement('option');
+        option.value = c.id; option.textContent = '#' + c.id + ' [ARCHIVED] ' + c.otherUserName;
+        sel.appendChild(option);
+      });
+      showingArchived = true;
+      log('Loaded ' + list.length + ' archived conversation(s)');
+    }).catch(function (e) { log('Archived list failed: ' + e.message); });
+  };
+
+  function selectedConversationId() { return Number($('convSelect').value); }
+
+  function updateConversationSetting(field, value) {
+    var id = selectedConversationId(); if (!id) return;
+    var body = {}; body[field] = value;
+    api('/api/chat/conversations/' + id + '/settings', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    }).then(function (settings) {
+      if (conversationData[id]) conversationData[id][field] = settings[field];
+      log(field + ' updated for conversation #' + id);
+      if (field === 'archived' && value) loadConversations();
+      else loadConversations(id);
+    }).catch(function (e) { log('Setting update failed: ' + e.message); });
+  }
+
+  $('archiveBtn').onclick = function () {
+    var c = conversationData[selectedConversationId()]; if (c) updateConversationSetting('archived', !c.archived);
+  };
+  $('pinBtn').onclick = function () {
+    var c = conversationData[selectedConversationId()]; if (c) updateConversationSetting('pinned', !c.pinned);
+  };
+  $('muteBtn').onclick = function () {
+    var c = conversationData[selectedConversationId()]; if (c) updateConversationSetting('muted', !c.muted);
+  };
+  $('clearChatBtn').onclick = function () {
+    var id = selectedConversationId(); if (!id || !confirm('Clear this chat only for your account?')) return;
+    api('/api/chat/conversations/' + id + '/clear', { method: 'POST' }).then(function () {
+      log('Chat cleared for current user'); loadHistory(id);
+    }).catch(function (e) { log('Clear chat failed: ' + e.message); });
+  };
+  $('deleteConversationBtn').onclick = function () {
+    var id = selectedConversationId(); if (!id || !confirm('Hide/delete this conversation only for your account?')) return;
+    api('/api/chat/conversations/' + id, { method: 'DELETE' }).then(function () {
+      log('Conversation deleted for current user');
+      if (conversationSubscription) conversationSubscription.unsubscribe();
+      subscribedConv = null; loadConversations();
+    }).catch(function (e) { log('Delete conversation failed: ' + e.message); });
+  };
+
+  $('addGroupMemberBtn').onclick = function () {
+    var id = selectedConversationId(), userId = Number($('groupManageUserId').value);
+    if (!id || !userId) return;
+    api('/api/chat/groups/' + id + '/members', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: userId }) })
+      .then(function (m) { log('Added group member: ' + m.name); }).catch(function (e) { log('Add member failed: ' + e.message); });
+  };
+  $('removeGroupMemberBtn').onclick = function () {
+    var id = selectedConversationId(), userId = Number($('groupManageUserId').value);
+    if (!id || !userId) return;
+    api('/api/chat/groups/' + id + '/members/' + userId, { method: 'DELETE' })
+      .then(function () { log('Removed group member #' + userId); }).catch(function (e) { log('Remove member failed: ' + e.message); });
+  };
+  $('listGroupMembersBtn').onclick = function () {
+    var id = selectedConversationId(); if (!id) return;
+    api('/api/chat/groups/' + id + '/members').then(function (members) { log('GROUP MEMBERS: ' + JSON.stringify(members)); })
+      .catch(function (e) { log('List members failed: ' + e.message); });
+  };
+
+  $('updateGroupRoleBtn').onclick = function () {
+    var id = selectedConversationId(), userId = Number($('groupManageUserId').value);
+    if (!id || !userId) return;
+    api('/api/chat/groups/' + id + '/members/' + userId + '/role', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role: $('groupMemberRole').value }) })
+      .then(function (member) { log('Updated role: ' + JSON.stringify(member)); }).catch(function (e) { log('Role update failed: ' + e.message); });
+  };
+
+  $('renameGroupBtn').onclick = function () {
+    var id = selectedConversationId(), name = prompt('New group name:');
+    if (!id || !name) return;
+    api('/api/chat/groups/' + id + '/name', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name }) })
+      .then(function () { log('Group renamed'); loadConversations(id); }).catch(function (e) { log('Rename group failed: ' + e.message); });
+  };
+  $('unpinBtn').onclick = function () {
+    var id = Number($('unpinMessageId').value); if (!id) return;
+    api('/api/chat/messages/' + id + '/pin', { method: 'DELETE' }).then(function () { log('Unpinned message #' + id); })
+      .catch(function (e) { log('Unpin failed: ' + e.message); });
+  };
+  $('restoreConversationBtn').onclick = function () {
+    var id = Number($('restoreConversationId').value); if (!id) return;
+    api('/api/chat/conversations/' + id + '/restore', { method: 'POST' }).then(function () { log('Conversation restored'); loadConversations(id); })
+      .catch(function (e) { log('Restore failed: ' + e.message); });
+  };
+  $('cancelScheduledBtn').onclick = function () {
+    var id = Number($('cancelScheduledId').value); if (!id) return;
+    api('/api/chat/scheduled-messages/' + id, { method: 'DELETE' }).then(function () { log('Cancelled scheduled message #' + id); })
+      .catch(function (e) { log('Cancel scheduled message failed: ' + e.message); });
+  };
+
+  $('saveDisappearingBtn').onclick = function () {
+    var id = selectedConversationId(), seconds = Number($('disappearingSeconds').value);
+    if (!id || !Number.isInteger(seconds) || seconds < 0) { alert('Enter 0 or a positive number of seconds.'); return; }
+    api('/api/chat/conversations/' + id + '/disappearing', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seconds: seconds }) })
+      .then(function (value) { log('Disappearing timer set to ' + value + ' seconds'); }).catch(function (e) { log('Disappearing setting failed: ' + e.message); });
+  };
+  $('showPinnedBtn').onclick = function () {
+    var id = selectedConversationId(); if (!id) return;
+    api('/api/chat/conversations/' + id + '/pinned-messages').then(function (pins) { log('PINNED MESSAGES: ' + JSON.stringify(pins)); })
+      .catch(function (e) { log('Pinned messages failed: ' + e.message); });
+  };
+  $('scheduleBtn').onclick = function () {
+    var id = selectedConversationId(), text = $('scheduleText').value.trim(), when = $('scheduleAt').value;
+    if (!id || !text || !when) { alert('Select a conversation, message and schedule time.'); return; }
+    api('/api/chat/scheduled-messages', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ conversationId: id, content: text, scheduledAt: when })
+    }).then(function (item) { log('Scheduled message #' + item.id + ' for ' + item.scheduledAt); $('scheduleText').value = ''; })
+      .catch(function (e) { log('Schedule failed: ' + e.message); });
+  };
+  $('scheduledListBtn').onclick = function () {
+    api('/api/chat/scheduled-messages').then(function (items) { log('SCHEDULED MESSAGES: ' + JSON.stringify(items)); })
+      .catch(function (e) { log('Scheduled messages failed: ' + e.message); });
+  };
+
+  $('blockUserBtn').onclick = function () {
+    var userId = Number($('otherUserId').value); if (!userId) return;
+    api('/api/privacy/blocks/' + userId, { method: 'POST' }).then(function () { log('Blocked user #' + userId); })
+      .catch(function (e) { log('Block failed: ' + e.message); });
+  };
+  $('unblockUserBtn').onclick = function () {
+    var userId = Number($('otherUserId').value); if (!userId) return;
+    api('/api/privacy/blocks/' + userId, { method: 'DELETE' }).then(function () { log('Unblocked user #' + userId); })
+      .catch(function (e) { log('Unblock failed: ' + e.message); });
+  };
+  $('blockedListBtn').onclick = function () {
+    api('/api/privacy/blocks').then(function (list) { log('BLOCKED USERS: ' + JSON.stringify(list)); })
+      .catch(function (e) { log('Blocked users failed: ' + e.message); });
+  };
+  $('savePrivacyBtn').onclick = function () {
+    api('/api/privacy/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ onlineVisibility: $('onlineVisibility').value, lastSeenVisibility: $('lastSeenVisibility').value })
+    }).then(function (p) { log('Privacy settings saved: ' + JSON.stringify(p)); })
+      .catch(function (e) { log('Privacy update failed: ' + e.message); });
+  };
+  $('saveNotificationPreferencesBtn').onclick = function () {
+    api('/api/notifications/preferences', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messageNotifications: $('messageNotifications').value === 'true', browserNotifications: $('browserNotifications').value === 'true', soundEnabled: $('soundEnabled').value === 'true' })
+    }).then(function (p) { notificationPreferences = p; log('Notification preferences saved'); })
+      .catch(function (e) { log('Notification preferences update failed: ' + e.message); });
+  };
+
+  $('enableNotificationsBtn').onclick = function () {
+    if (!('Notification' in window)) { alert('Browser notifications are not supported.'); return; }
+    Notification.requestPermission().then(function (permission) {
+      if (permission !== 'granted') { log('Browser notification permission was not granted.'); return; }
+      api('/api/notifications/preferences', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ browserNotifications: true, messageNotifications: true })
+      }).then(function (p) { notificationPreferences = p; log('Browser notifications enabled.'); });
+    });
+  };
+
+  $('createBtn').onclick = function () {
+
+    var id = $('otherUserId').value;
+
+    if (!id) return;
+
+    api('/api/chat/conversations/' + id, {
+      method: 'POST'
+    }).then(function (c) {
+
+      log('Conversation ready: #' + c.id);
+      return loadConversations(c.id);
+
+    }).catch(function (e) {
+
+      log('Create failed: ' + e.message);
+
+    });
+  };
+
+  $('createGroupBtn').onclick = function () {
+    var name = $('groupName').value.trim();
+    var raw = $('groupMemberIds').value.trim();
+    var memberIds = raw ? raw.split(',').map(function (v) { return Number(v.trim()); }).filter(function (v) { return Number.isFinite(v) && v > 0; }) : [];
+    if (!name) { alert('Enter a group name.'); return; }
+    api('/api/chat/groups', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name, memberIds: memberIds })
+    }).then(function (group) {
+      log('Created group conversation #' + group.id);
+      $('groupName').value = '';
+      $('groupMemberIds').value = '';
+      return loadConversations(group.id);
+    }).catch(function (e) { log('Group creation failed: ' + e.message); });
+  };
+
+  // =====================================
+  // DELIVERY ACKNOWLEDGEMENT
+  // =====================================
+
+  function sendDeliveredAcknowledgement(messageId) {
+
+    if (!stomp || !stomp.connected) return;
+
+    stomp.publish({
+      destination: '/app/chat.delivered',
+      body: JSON.stringify({
+        messageId: messageId
+      })
+    });
+
+    log('DELIVERED acknowledgement sent for message #' + messageId);
+  }
+
+  // =====================================
+  // HISTORY
+  // =====================================
+
+  function loadHistory(convId) {
+    $('chat').innerHTML = '';
+    messageElements = {};
+    currentHistoryPage = 0;
+    hasOlderMessages = false;
+    $('loadOlderBtn').style.display = 'none';
+
+    return api('/api/chat/conversations/' + convId + '/messages/page?page=0&size=30')
+      .then(function (result) {
+        result.content.slice().reverse().forEach(function (m) {
+          addMsg(m);
+          if (stomp && stomp.connected && me && Number(m.senderId) !== Number(me.userId) && m.status === 'SENT') {
+            sendDeliveredAcknowledgement(m.id);
+          }
+        });
+        currentHistoryPage = result.page;
+        hasOlderMessages = result.hasNext;
+        $('loadOlderBtn').style.display = hasOlderMessages ? 'inline-block' : 'none';
+        $('loadOlderBtn').disabled = !hasOlderMessages;
+        addSys('--- history loaded (' + result.content.length + ' of ' + result.totalElements + ') ---');
+      });
+  }
+
+  $('loadOlderBtn').onclick = function () {
+    if (!subscribedConv || !hasOlderMessages) return;
+    var nextPage = currentHistoryPage + 1;
+    api('/api/chat/conversations/' + subscribedConv + '/messages/page?page=' + nextPage + '&size=30')
+      .then(function (result) {
+        result.content.forEach(function (m) { addMsg(m, true); });
+        currentHistoryPage = result.page;
+        hasOlderMessages = result.hasNext;
+        $('loadOlderBtn').style.display = hasOlderMessages ? 'inline-block' : 'none';
+        $('loadOlderBtn').disabled = !hasOlderMessages;
+        log('Loaded older messages page ' + result.page);
+      }).catch(function (e) { log('Older messages failed: ' + e.message); });
+  };
+
+  $('searchBtn').onclick = function () {
+    if (!subscribedConv) return;
+    var q = $('searchQuery').value.trim();
+    if (!q) { alert('Enter a search keyword.'); return; }
+    var searchUrl = '/api/chat/conversations/' + subscribedConv + '/messages/search?q=' + encodeURIComponent(q) + '&page=0&size=50';
+    if ($('searchFrom').value) searchUrl += '&from=' + encodeURIComponent($('searchFrom').value + ':00');
+    if ($('searchTo').value) searchUrl += '&to=' + encodeURIComponent($('searchTo').value + ':59');
+    api(searchUrl)
+      .then(function (result) {
+        $('chat').innerHTML = '';
+        messageElements = {};
+        result.content.slice().reverse().forEach(function (m) { addMsg(m); });
+        $('loadOlderBtn').style.display = 'none';
+        addSys('--- search results: ' + result.totalElements + ' ---');
+      }).catch(function (e) { log('Search failed: ' + e.message); });
+  };
+
+  $('clearSearchBtn').onclick = function () {
+    if (subscribedConv) loadHistory(subscribedConv).catch(function (e) { log(e.message); });
+  };
+
+  // =====================================
+  // TYPING INDICATOR
+  // =====================================
+
+  function publishTyping(isTyping) {
+
+    if (!stomp || !stomp.connected || !subscribedConv) return;
+
+    stomp.publish({
+      destination: '/app/chat.typing',
+      body: JSON.stringify({
+        conversationId: Number(subscribedConv),
+        typing: isTyping
+      })
+    });
+
+    log('TYPING event sent: ' + isTyping);
+  }
+
+  function stopTyping() {
+
+    if (typingTimer) {
+      clearTimeout(typingTimer);
+      typingTimer = null;
+    }
+
+    if (typingActive) {
+      publishTyping(false);
+      typingActive = false;
+    }
+  }
+
+  function startTyping() {
+
+    if (!stomp || !stomp.connected || !subscribedConv) return;
+
+    if (!typingActive) {
+      typingActive = true;
+      publishTyping(true);
+    }
+
+    if (typingTimer) {
+      clearTimeout(typingTimer);
+    }
+
+    typingTimer = setTimeout(function () {
+      stopTyping();
+    }, 1200);
+  }
+
+  function clearRemoteTyping() {
+
+    if (remoteTypingTimer) {
+      clearTimeout(remoteTypingTimer);
+      remoteTypingTimer = null;
+    }
+
+    $('typingIndicator').textContent = '';
+  }
+
+  function handleTypingEvent(event) {
+
+    if (
+      !event ||
+      Number(event.conversationId) !== Number(subscribedConv)
+    ) {
+      return;
+    }
+
+    if (event.typing) {
+
+      $('typingIndicator').textContent =
+        event.senderName + ' is typing...';
+
+      if (remoteTypingTimer) {
+        clearTimeout(remoteTypingTimer);
+      }
+
+      remoteTypingTimer = setTimeout(function () {
+        clearRemoteTyping();
+      }, 3000);
+
+      log(event.senderName + ' is typing');
+
+    } else {
+
+      clearRemoteTyping();
+      log(event.senderName + ' stopped typing');
+    }
+  }
+
+  function notifyIncomingMessage(message) {
+    if (!message || !notificationPreferences.messageNotifications) return;
+    var current = conversationData[Number(subscribedConv)];
+    if (current && current.muted) return;
+    if (notificationPreferences.soundEnabled && (window.AudioContext || window.webkitAudioContext)) {
+      try {
+        var AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        var context = new AudioContextClass();
+        var oscillator = context.createOscillator();
+        var gain = context.createGain();
+        oscillator.frequency.value = 660; gain.gain.value = 0.04;
+        oscillator.connect(gain); gain.connect(context.destination);
+        oscillator.start(); oscillator.stop(context.currentTime + 0.12);
+        oscillator.onended = function () { context.close(); };
+      } catch (ignored) { }
+    }
+    if (!notificationPreferences.browserNotifications || !document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
+    var notice = new Notification(message.senderName || 'New message', { body: message.content || 'Sent an attachment', tag: 'connectly-' + message.id });
+    notice.onclick = function () { window.focus(); notice.close(); };
+  }
+
+  // =====================================
+  // CONVERSATION SUBSCRIPTION
+  // =====================================
+
+  function subscribeConversation(convId) {
+
+    if (!stomp || !stomp.connected) return;
+
+    if (conversationSubscription) {
+      conversationSubscription.unsubscribe();
+      conversationSubscription = null;
+    }
+
+    clearRemoteTyping();
+    replyToMessageId = null;
+    $('replyStatus').textContent = '';
+    subscribedConv = String(convId);
+
+    conversationSubscription = stomp.subscribe(
+      '/topic/conversations/' + convId,
+      function (frame) {
+
+        log('RECEIVED ' + frame.body);
+
+        var incoming = JSON.parse(frame.body);
+
+        // Presence event
+        if (incoming.type === 'PRESENCE') {
+          handlePresenceEvent(incoming);
+          return;
+        }
+
+        // Group typing event is broadcast on the conversation topic.
+        if (incoming.conversationId && incoming.senderName && typeof incoming.typing === 'boolean') {
+          handleTypingEvent(incoming);
+          return;
+        }
+
+        // Edit / Delete event
+        if (incoming.action) {
+          handleMessageChange(incoming);
+          return;
+        }
+
+        // Normal message
+        if (me && Number(incoming.senderId) !== Number(me.userId)) notifyIncomingMessage(incoming);
+        addMsg(incoming);
+
+        if (
+          me &&
+          Number(incoming.senderId) !== Number(me.userId)
+        ) {
+          sendDeliveredAcknowledgement(incoming.id);
+        }
+      }
+    );
+
+    log('Subscribed to conversation #' + convId);
+
+    // Load initial presence after the live topic subscription is ready.
+    refreshPresence(convId);
+
+    loadHistory(convId).catch(function (e) {
+      log('History failed: ' + e.message);
+    });
+  }
+
+  // =====================================
+  // CONNECTION
+  // =====================================
+
+  function setConnected(on) {
+
+    $('connectBtn').disabled = on;
+    $('disconnectBtn').disabled = !on;
+    $('text').disabled = !on;
+    $('sendBtn').disabled = !on;
+    $('readBtn').disabled = !on;
+    ['attachmentFile','attachmentType','attachmentCaption','uploadBtn','recordVoiceBtn'].forEach(function (id) { $(id).disabled = !on; });
+    $('searchBtn').disabled = !on;
+    $('clearSearchBtn').disabled = !on;
+    $('loadOlderBtn').disabled = !on || !hasOlderMessages;
+    ['archiveBtn','pinBtn','muteBtn','clearChatBtn','deleteConversationBtn','addGroupMemberBtn','removeGroupMemberBtn','listGroupMembersBtn','groupMemberRole','updateGroupRoleBtn'].forEach(function (id) { $(id).disabled = !on; });
+  }
+
+  $('connectBtn').onclick = function () {
+
+    var convId = $('convSelect').value;
+
+    if (!convId) {
+      setStatus('wsStatus', 'Select a conversation first', 'err');
+      return;
+    }
+
+    if (!token) {
+      setStatus('wsStatus', 'Please login first', 'err');
+      return;
+    }
+
+    var wsUrl =
+      $('base').value.replace(/\/$/, '').replace(/^http/, 'ws') + '/ws';
+
+    setStatus('wsStatus', 'Connecting to ' + wsUrl + ' ...');
+
+    stomp = new StompJs.Client({
+      brokerURL: wsUrl,
+
+      connectHeaders: {
+        Authorization: 'Bearer ' + token
+      },
+
+      // STOMP heartbeat: send and expect heartbeat every 10 seconds
+      heartbeatIncoming: 10000,
+      heartbeatOutgoing: 10000,
+
+      reconnectDelay: 0,
+
+      onConnect: function () {
+
+        setConnected(true);
+
+        setStatus(
+          'wsStatus',
+          'Connected. Listening on /topic/conversations/' + convId,
+          'ok'
+        );
+
+        log('STOMP connected');
+
+        // PRIVATE MESSAGE STATUS
+        stomp.subscribe(
+          '/user/queue/message-status',
+          function (frame) {
+            var event = JSON.parse(frame.body);
+            log('STATUS UPDATE ' + frame.body);
+            updateMessageStatus(event);
+          }
+        );
+
+        // PRIVATE, privacy-filtered presence updates
+        stomp.subscribe(
+          '/user/queue/presence',
+          function (frame) {
+            var event = JSON.parse(frame.body);
+            if (Number(event.conversationId) === Number(subscribedConv)) handlePresenceEvent(event);
+          }
+        );
+
+        // PRIVATE TYPING
+        stomp.subscribe(
+          '/user/queue/typing',
+          function (frame) {
+            var event = JSON.parse(frame.body);
+            log('TYPING RECEIVED ' + frame.body);
+            handleTypingEvent(event);
+          }
+        );
+
+        // PRIVATE MESSAGE ACTIONS
+        stomp.subscribe(
+          '/user/queue/message-actions',
+          function (frame) {
+            var event = JSON.parse(frame.body);
+            log('PRIVATE MESSAGE ACTION ' + frame.body);
+            handleMessageChange(event);
+          }
+        );
+
+        // PRIVATE ERRORS
+        stomp.subscribe(
+          '/user/queue/errors',
+          function (frame) {
+            log('SERVER ERROR: ' + frame.body);
+            addSys('Error: ' + frame.body, true);
+          }
+        );
+
+        subscribeConversation(convId);
+      },
+
+      onStompError: function (frame) {
+
+        var msg =
+          (frame.headers && frame.headers.message) || 'STOMP error';
+
+        setStatus('wsStatus', 'Error: ' + msg, 'err');
+        log('STOMP ERROR: ' + msg);
+        setConnected(false);
+      },
+
+      onWebSocketError: function () {
+
+        setStatus(
+          'wsStatus',
+          'WebSocket error (server running ah? URL correct ah?)',
+          'err'
+        );
+
+        log('WebSocket error');
+      },
+
+      onWebSocketClose: function () {
+
+        stopTyping();
+        clearRemoteTyping();
+
+        setConnected(false);
+        subscribedConv = null;
+        conversationSubscription = null;
+
+        setStatus('wsStatus', 'Disconnected');
+      }
+    });
+
+    stomp.activate();
+  };
+
+  // =====================================
+  // SWITCH CONVERSATION
+  // =====================================
+
+  $('convSelect').addEventListener('change', function () {
+
+    var newConvId = $('convSelect').value;
+
+    if (!newConvId) return;
+
+    stopTyping();
+    clearRemoteTyping();
+
+    if (stomp && stomp.connected) {
+
+      subscribeConversation(newConvId);
+
+      setStatus(
+        'wsStatus',
+        'Connected. Listening on /topic/conversations/' + newConvId,
+        'ok'
+      );
+
+    } else if (token) {
+
+      subscribedConv = newConvId;
+
+      loadHistory(newConvId).catch(function (e) {
+        log('History failed: ' + e.message);
+      });
+
+      refreshPresence(newConvId);
+    }
+  });
+
+  // =====================================
+  // MANUAL READ ACKNOWLEDGEMENT
+  // =====================================
+
+  $('readBtn').onclick = function () {
+
+    if (!stomp || !stomp.connected || !subscribedConv) return;
+
+    stomp.publish({
+      destination: '/app/chat.read',
+      body: JSON.stringify({
+        conversationId: Number(subscribedConv)
+      })
+    });
+
+    log(
+      'READ acknowledgement sent for conversation #' +
+      subscribedConv
+    );
+  };
+
+  // =====================================
+  // DISCONNECT
+  // =====================================
+
+  $('disconnectBtn').onclick = function () {
+
+    stopTyping();
+    clearRemoteTyping();
+
+    if (conversationSubscription) {
+      conversationSubscription.unsubscribe();
+      conversationSubscription = null;
+    }
+
+    if (stomp) {
+      stomp.deactivate();
+    }
+
+    subscribedConv = null;
+
+    setConnected(false);
+    setStatus('wsStatus', 'Disconnected');
+
+    $('presenceStatus').querySelector('.presence-dot').className =
+      'presence-dot';
+
+    $('presenceText').textContent =
+      'Presence: Disconnected';
+
+    log('Disconnected');
+  };
+
+  // =====================================
+  // SEND MESSAGE
+  // =====================================
+
+  function send() {
+
+    var messageText = $('text').value.trim();
+
+    if (
+      !messageText ||
+      !stomp ||
+      !stomp.connected ||
+      !subscribedConv
+    ) {
+      return;
+    }
+
+    stopTyping();
+
+    var payload = {
+      conversationId: Number(subscribedConv),
+      content: messageText,
+      replyToMessageId: replyToMessageId
+    };
+
+    stomp.publish({
+      destination: '/app/chat.send',
+      body: JSON.stringify(payload)
+    });
+
+    log('SENT ' + JSON.stringify(payload));
+
+    $('text').value = '';
+    replyToMessageId = null;
+    $('replyStatus').textContent = '';
+  }
+
+  $('sendBtn').onclick = send;
+
+  function uploadAttachmentFile(file, type, caption) {
+    if (!file || !subscribedConv) { alert('Choose a file and open a conversation.'); return Promise.reject(new Error('File or conversation missing')); }
+    var form = new FormData();
+    form.append('file', file);
+    form.append('type', type);
+    form.append('caption', caption || '');
+    return api('/api/chat/conversations/' + subscribedConv + '/attachments', {
+      method: 'POST', body: form
+    }).then(function (message) {
+      addMsg(message);
+      log('Uploaded attachment: ' + file.name);
+      return message;
+    });
+  }
+
+  $('uploadBtn').onclick = function () {
+    var file = $('attachmentFile').files[0];
+    uploadAttachmentFile(file, $('attachmentType').value, $('attachmentCaption').value)
+      .then(function () { $('attachmentFile').value = ''; $('attachmentCaption').value = ''; })
+      .catch(function (e) { log('Upload failed: ' + e.message); });
+  };
+
+  $('recordVoiceBtn').onclick = function () {
+    if (voiceRecorder && voiceRecorder.state === 'recording') {
+      voiceRecorder.stop();
+      $('recordVoiceBtn').textContent = 'Record voice';
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      alert('Voice recording is not supported in this browser.'); return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      voiceChunks = [];
+      voiceRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+      voiceRecorder.ondataavailable = function (event) { if (event.data && event.data.size) voiceChunks.push(event.data); };
+      voiceRecorder.onstop = function () {
+        stream.getTracks().forEach(function (track) { track.stop(); });
+        var blob = new Blob(voiceChunks, { type: 'audio/webm' });
+        var file = new File([blob], 'voice-message.webm', { type: 'audio/webm' });
+        uploadAttachmentFile(file, 'VOICE', 'Voice message').catch(function (e) { log('Voice upload failed: ' + e.message); });
+      };
+      voiceRecorder.start();
+      $('recordVoiceBtn').textContent = 'Stop recording';
+      log('Voice recording started');
+    }).catch(function (e) { log('Microphone access failed: ' + e.message); });
+  };
+
+  $('text').addEventListener('input', function () {
+
+    if ($('text').value.trim().length > 0) {
+      startTyping();
+    } else {
+      stopTyping();
+    }
+  });
+
+  $('text').addEventListener('keydown', function (e) {
+
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      send();
+    }
+  });
+
+})();
+</script>
+</body>
+</html>

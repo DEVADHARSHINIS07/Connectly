@@ -1,0 +1,90 @@
+CONNECTLY MERGE PATCH
+
+This archive contains changed/new files only. Extract over the existing Connectly project root.
+
+Files included:
+.gitignore
+database/migrations/V1__phase_a_message_features.sql
+database/migrations/V2__phase_b_attachments.sql
+database/migrations/V3__phase_c_group_chat.sql
+database/migrations/V4__phase_d_conversation_management.sql
+database/migrations/V5__phase_e_privacy_notifications.sql
+database/migrations/V6__phase_f_advanced_messages.sql
+database/migrations/V7__phase_g_query_indexes.sql
+database/migrations/V8__group_message_recipient_receipts.sql
+docs/FEATURES-AND-API.md
+docs/MERGE-INSTRUCTIONS.md
+docs/TEST-PLAN.md
+docs/application-properties-additions.properties
+src/main/java/com/connectly/connectly/ConnectlyApplication.java
+src/main/java/com/connectly/connectly/controller/AttachmentController.java
+src/main/java/com/connectly/connectly/controller/ChatController.java
+src/main/java/com/connectly/connectly/controller/ChatSocketController.java
+src/main/java/com/connectly/connectly/controller/PinnedMessageController.java
+src/main/java/com/connectly/connectly/controller/PresenceController.java
+src/main/java/com/connectly/connectly/controller/PrivacyController.java
+src/main/java/com/connectly/connectly/controller/ScheduledMessageController.java
+src/main/java/com/connectly/connectly/dto/AddGroupMemberRequest.java
+src/main/java/com/connectly/connectly/dto/AttachmentResponse.java
+src/main/java/com/connectly/connectly/dto/BlockedUserResponse.java
+src/main/java/com/connectly/connectly/dto/ChatMessageRequest.java
+src/main/java/com/connectly/connectly/dto/ConversationResponse.java
+src/main/java/com/connectly/connectly/dto/ConversationSettingsRequest.java
+src/main/java/com/connectly/connectly/dto/ConversationSettingsResponse.java
+src/main/java/com/connectly/connectly/dto/CreateGroupRequest.java
+src/main/java/com/connectly/connectly/dto/DisappearingSettingsRequest.java
+src/main/java/com/connectly/connectly/dto/ForwardMessageRequest.java
+src/main/java/com/connectly/connectly/dto/GroupMemberResponse.java
+src/main/java/com/connectly/connectly/dto/MessageReactionSummary.java
+src/main/java/com/connectly/connectly/dto/MessageResponse.java
+src/main/java/com/connectly/connectly/dto/NotificationPreferencesRequest.java
+src/main/java/com/connectly/connectly/dto/NotificationPreferencesResponse.java
+src/main/java/com/connectly/connectly/dto/PagedMessagesResponse.java
+src/main/java/com/connectly/connectly/dto/PinnedMessageResponse.java
+src/main/java/com/connectly/connectly/dto/PresenceMemberResponse.java
+src/main/java/com/connectly/connectly/dto/PrivacySettingsRequest.java
+src/main/java/com/connectly/connectly/dto/PrivacySettingsResponse.java
+src/main/java/com/connectly/connectly/dto/ReactionRequest.java
+src/main/java/com/connectly/connectly/dto/RenameGroupRequest.java
+src/main/java/com/connectly/connectly/dto/ScheduleMessageRequest.java
+src/main/java/com/connectly/connectly/dto/ScheduledMessageResponse.java
+src/main/java/com/connectly/connectly/dto/UpdateGroupRoleRequest.java
+src/main/java/com/connectly/connectly/entity/Conversation.java
+src/main/java/com/connectly/connectly/entity/ConversationMember.java
+src/main/java/com/connectly/connectly/entity/ConversationPinnedMessage.java
+src/main/java/com/connectly/connectly/entity/ConversationUserSetting.java
+src/main/java/com/connectly/connectly/entity/Message.java
+src/main/java/com/connectly/connectly/entity/MessageAttachment.java
+src/main/java/com/connectly/connectly/entity/MessageReaction.java
+src/main/java/com/connectly/connectly/entity/MessageRecipientReceipt.java
+src/main/java/com/connectly/connectly/entity/NotificationPreference.java
+src/main/java/com/connectly/connectly/entity/ScheduledMessage.java
+src/main/java/com/connectly/connectly/entity/UserBlock.java
+src/main/java/com/connectly/connectly/entity/UserPrivacySettings.java
+src/main/java/com/connectly/connectly/repository/ConversationMemberRepository.java
+src/main/java/com/connectly/connectly/repository/ConversationPinnedMessageRepository.java
+src/main/java/com/connectly/connectly/repository/ConversationUserSettingRepository.java
+src/main/java/com/connectly/connectly/repository/MessageAttachmentRepository.java
+src/main/java/com/connectly/connectly/repository/MessageReactionRepository.java
+src/main/java/com/connectly/connectly/repository/MessageRecipientReceiptRepository.java
+src/main/java/com/connectly/connectly/repository/MessageRepository.java
+src/main/java/com/connectly/connectly/repository/NotificationPreferenceRepository.java
+src/main/java/com/connectly/connectly/repository/ScheduledMessageRepository.java
+src/main/java/com/connectly/connectly/repository/UserBlockRepository.java
+src/main/java/com/connectly/connectly/repository/UserPrivacySettingsRepository.java
+src/main/java/com/connectly/connectly/security/WebSocketAuthInterceptor.java
+src/main/java/com/connectly/connectly/service/ChatService.java
+src/main/java/com/connectly/connectly/service/FileStorageService.java
+src/main/java/com/connectly/connectly/service/MessageExpiryScheduler.java
+src/main/java/com/connectly/connectly/service/PinnedMessageService.java
+src/main/java/com/connectly/connectly/service/PresenceService.java
+src/main/java/com/connectly/connectly/service/PrivacyService.java
+src/main/java/com/connectly/connectly/service/ScheduledMessageService.java
+src/main/resources/static/chat-test.html
+
+Verification performed in patch workspace:
+- 115 Java source files compiled with javac --release 17 against dependencies in the uploaded project's existing packaged JAR.
+- FileStorageService initialized successfully.
+- chat-test.html JavaScript passed node --check.
+- HTML IDs: no duplicates and no missing IDs referenced by the script.
+- Maven tests, Spring startup, MySQL migrations, and two-account end-to-end tests were not run in this workspace.

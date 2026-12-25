@@ -3,41 +3,84 @@ package com.connectly.connectly.entity;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
+
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "users")
+@Table(
+    name = "users",
+    uniqueConstraints = {
+        @UniqueConstraint(
+            name = "uk_user_email",
+            columnNames = "email"
+        ),
+        @UniqueConstraint(
+            name = "uk_user_connect_id",
+            columnNames = "connect_id"
+        )
+    }
+)
 public class User {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 100)
     private String name;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false, unique = true, length = 150)
     private String email;
 
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @Column(nullable = false)
     private String password;
 
-    @Column(nullable = false, unique = true)
-    private String phone;
+    @Column(name = "connect_id", unique = true, length = 20)
+    private String connectId;
 
-    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
-    private String otp;
-    private LocalDateTime otpExpiry;
+    @Column(name = "email_verified", nullable = false)
+    private boolean emailVerified = false;
 
-    private boolean verified = false;
+    @Column(nullable = false)
+    private boolean enabled = true;
 
-    private LocalDateTime createdAt = LocalDateTime.now();
+    // =====================================
+    // ONLINE / OFFLINE PRESENCE
+    // =====================================
+
+    @Column(nullable = false)
+    private boolean online = false;
+
+    @Column(name = "last_seen")
+    private LocalDateTime lastSeen;
+
+    // =====================================
+    // TIMESTAMPS
+    // =====================================
+
+    @Column(nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    private LocalDateTime updatedAt;
 
     public User() {
     }
 
-    // Getters and Setters
+    @PrePersist
+    protected void onCreate() {
+        createdAt = LocalDateTime.now();
+        updatedAt = LocalDateTime.now();
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
+    }
+
+    // =====================================
+    // ID
+    // =====================================
 
     public Long getId() {
         return id;
@@ -47,6 +90,10 @@ public class User {
         this.id = id;
     }
 
+    // =====================================
+    // NAME
+    // =====================================
+
     public String getName() {
         return name;
     }
@@ -54,6 +101,10 @@ public class User {
     public void setName(String name) {
         this.name = name;
     }
+
+    // =====================================
+    // EMAIL
+    // =====================================
 
     public String getEmail() {
         return email;
@@ -63,6 +114,10 @@ public class User {
         this.email = email;
     }
 
+    // =====================================
+    // PASSWORD
+    // =====================================
+
     public String getPassword() {
         return password;
     }
@@ -71,43 +126,83 @@ public class User {
         this.password = password;
     }
 
-    public String getPhone() {
-        return phone;
+    // =====================================
+    // CONNECT ID
+    // =====================================
+
+    public String getConnectId() {
+        return connectId;
     }
 
-    public void setPhone(String phone) {
-        this.phone = phone;
+    public void setConnectId(String connectId) {
+        this.connectId = connectId;
     }
 
-    public String getOtp() {
-        return otp;
+    // =====================================
+    // EMAIL VERIFICATION
+    // =====================================
+
+    public boolean isEmailVerified() {
+        return emailVerified;
     }
 
-    public void setOtp(String otp) {
-        this.otp = otp;
+    public void setEmailVerified(boolean emailVerified) {
+        this.emailVerified = emailVerified;
     }
 
-    public boolean isVerified() {
-        return verified;
+    // =====================================
+    // ACCOUNT STATUS
+    // =====================================
+
+    public boolean isEnabled() {
+        return enabled;
     }
 
-    public void setVerified(boolean verified) {
-        this.verified = verified;
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
     }
+
+    // =====================================
+    // ONLINE STATUS
+    // =====================================
+
+    public boolean isOnline() {
+        return online;
+    }
+
+    public void setOnline(boolean online) {
+        this.online = online;
+    }
+
+    // =====================================
+    // LAST SEEN
+    // =====================================
+
+    public LocalDateTime getLastSeen() {
+        return lastSeen;
+    }
+
+    public void setLastSeen(LocalDateTime lastSeen) {
+        this.lastSeen = lastSeen;
+    }
+
+    // =====================================
+    // CREATED TIMESTAMP
+    // =====================================
 
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
 
-    public void setCreatedAt(LocalDateTime createdAt) {
-        this.createdAt = createdAt;
+    // =====================================
+    // UPDATED TIMESTAMP
+    // =====================================
+
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt;
     }
 
-    public LocalDateTime getOtpExpiry() {
-        return otpExpiry;
-    }
-
-    public void setOtpExpiry(LocalDateTime otpExpiry) {
-        this.otpExpiry = otpExpiry;
+    public void setUpdatedAt(LocalDateTime updatedAt) {
+        this.updatedAt = updatedAt;
     }
 }
