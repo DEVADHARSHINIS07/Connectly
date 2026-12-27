@@ -33,6 +33,12 @@ public class AuthController {
     }
 
     // Email OTP Verification
+    @PostMapping("/resend-otp")
+    public java.util.Map<String, String> resendOtp(@RequestBody java.util.Map<String, String> body) {
+        authService.resendOtp(body.get("email"));
+        return java.util.Map.of("message", "If verification is pending, a new OTP has been sent");
+    }
+
     @PostMapping("/verify-otp")
     public ResponseEntity<String> verifyOtp(
             @Valid @RequestBody OtpRequest request) {
@@ -44,6 +50,13 @@ public class AuthController {
     }
 
     // User Login
+    @PostMapping("/google")
+    public ResponseEntity<AuthResponse> google(
+            @RequestBody java.util.Map<String, String> body,
+            @RequestHeader("X-Device-Id") String deviceId) {
+        return ResponseEntity.ok(authService.googleLogin(body.get("idToken"), deviceId));
+    }
+
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(
             @Valid @RequestBody LoginRequest request,

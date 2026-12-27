@@ -34,9 +34,10 @@ public class AttachmentController {
             @RequestParam("file") MultipartFile file,
             @RequestParam(defaultValue = "DOCUMENT") String type,
             @RequestParam(required = false) String caption,
+            @RequestParam(defaultValue = "false") boolean encrypted,
             Authentication authentication) {
         MessageResponse message = chatService.uploadAttachment(
-                authentication.getName(), conversationId, file, type, caption);
+                authentication.getName(), conversationId, file, type, caption, encrypted);
         messagingTemplate.convertAndSend("/topic/conversations/" + conversationId, message);
         return ResponseEntity.ok(message);
     }

@@ -22,11 +22,11 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         this.authInterceptor = authInterceptor;
     }
 
-    // Unique bean name to avoid Spring's default bean conflict
     @Bean
     public ThreadPoolTaskScheduler connectlyHeartbeatScheduler() {
 
-        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+        ThreadPoolTaskScheduler scheduler =
+                new ThreadPoolTaskScheduler();
 
         scheduler.setPoolSize(1);
         scheduler.setThreadNamePrefix("connectly-heartbeat-");
@@ -51,16 +51,15 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     public void registerStompEndpoints(StompEndpointRegistry registry) {
 
         registry.addEndpoint("/ws")
-                .setAllowedOrigins(
-                        "http://localhost:3000",
-                        "http://localhost:5173",
-                        "http://localhost:8080",
-                        "http://127.0.0.1:8080"
+                .setAllowedOriginPatterns(
+                    "http://localhost:*",
+                    "http://127.0.0.1:*"
                 );
     }
 
     @Override
-    public void configureClientInboundChannel(ChannelRegistration registration) {
+    public void configureClientInboundChannel(
+            ChannelRegistration registration) {
 
         registration.interceptors(authInterceptor);
     }

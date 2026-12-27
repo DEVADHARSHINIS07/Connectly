@@ -24,8 +24,16 @@ public interface ConversationMemberRepository
             Long conversationId, Long userId
     );
 
+    // Only DIRECT (two-person) conversations grant access; legacy group rows are locked out.
+    @Query("""
+            SELECT COUNT(cm) > 0 FROM ConversationMember cm
+            WHERE cm.conversation.id = :conversationId
+              AND cm.user.id = :userId
+              AND cm.conversation.type = 'DIRECT'
+            """)
     boolean existsByConversation_IdAndUser_Id(
-            Long conversationId, Long userId
+            @Param("conversationId") Long conversationId,
+            @Param("userId") Long userId
     );
 
     @Query("""

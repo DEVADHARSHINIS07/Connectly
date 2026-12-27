@@ -7,11 +7,6 @@ import com.connectly.connectly.dto.MessageChangeEvent;
 import com.connectly.connectly.dto.ForwardMessageRequest;
 import com.connectly.connectly.dto.ReactionRequest;
 import com.connectly.connectly.dto.PagedMessagesResponse;
-import com.connectly.connectly.dto.CreateGroupRequest;
-import com.connectly.connectly.dto.AddGroupMemberRequest;
-import com.connectly.connectly.dto.UpdateGroupRoleRequest;
-import com.connectly.connectly.dto.GroupMemberResponse;
-import com.connectly.connectly.dto.RenameGroupRequest;
 import com.connectly.connectly.dto.ConversationSettingsRequest;
 import com.connectly.connectly.dto.ConversationSettingsResponse;
 import com.connectly.connectly.dto.DisappearingSettingsRequest;
@@ -114,7 +109,7 @@ public class ChatController {
             throw new IllegalArgumentException("Target conversation id is required");
         }
         MessageResponse forwarded = chatService.forwardMessage(
-                authentication.getName(), messageId, request.targetConversationId());
+                authentication.getName(), messageId, request.targetConversationId(), request.content());
         messagingTemplate.convertAndSend("/topic/conversations/" + request.targetConversationId(), forwarded);
         return ResponseEntity.ok(forwarded);
     }
@@ -142,42 +137,6 @@ public class ChatController {
         messagingTemplate.convertAndSend("/topic/conversations/" + conversationId,
                 new MessageChangeEvent("REACTION_UPDATED", conversationId, messageId, updated));
         return ResponseEntity.ok(updated);
-    }
-
-    @PostMapping("/groups")
-    public ResponseEntity<ConversationResponse> createGroup(
-            @RequestBody CreateGroupRequest request, Authentication authentication) {
-        if (request == null) throw new IllegalArgumentException("Group details are required");
-        return ResponseEntity.ok(chatService.createGroup(authentication.getName(), request.name(), request.memberIds()));
-    }
-
-    @GetMapping("/groups/{conversationId}/members")
-    public ResponseEntity<List<GroupMemberResponse>> getGroupMembers(
-            @PathVariable Long conversationId, Authentication authentication) {
-        return ResponseEntity.ok(chatService.getGroupMembers(authentication.getName(), conversationId));
-    }
-
-    @PostMapping("/groups/{conversationId}/members")
-    public ResponseEntity<GroupMemberResponse> addGroupMember(
-            @PathVariable Long conversationId, @RequestBody AddGroupMemberRequest request,
-            Authentication authentication) {
-        if (request == null || request.userId() == null) throw new IllegalArgumentException("User id is required");
-        return ResponseEntity.ok(chatService.addGroupMember(authentication.getName(), conversationId, request.userId()));
-    }
-
-    @DeleteMapping("/groups/{conversationId}/members/{userId}")
-    public ResponseEntity<Void> removeGroupMember(
-            @PathVariable Long conversationId, @PathVariable Long userId, Authentication authentication) {
-        chatService.removeGroupMember(authentication.getName(), conversationId, userId);
-        return ResponseEntity.noContent().build();
-    }
-
-    @PatchMapping("/groups/{conversationId}/members/{userId}/role")
-    public ResponseEntity<GroupMemberResponse> updateGroupRole(
-            @PathVariable Long conversationId, @PathVariable Long userId,
-            @RequestBody UpdateGroupRoleRequest request, Authentication authentication) {
-        return ResponseEntity.ok(chatService.updateGroupRole(authentication.getName(), conversationId, userId,
-                request == null ? null : request.role()));
     }
 
     @GetMapping("/conversations/archived")
@@ -222,14 +181,6 @@ public class ChatController {
     public ResponseEntity<ConversationSettingsResponse> restoreConversation(
             @PathVariable Long conversationId, Authentication authentication) {
         return ResponseEntity.ok(chatService.restoreConversationForUser(authentication.getName(), conversationId));
-    }
-
-    @PatchMapping("/groups/{conversationId}/name")
-    public ResponseEntity<ConversationResponse> renameGroup(
-            @PathVariable Long conversationId, @RequestBody RenameGroupRequest request,
-            Authentication authentication) {
-        return ResponseEntity.ok(chatService.renameGroup(authentication.getName(), conversationId,
-                request == null ? null : request.name()));
     }
 
 }

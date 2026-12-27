@@ -166,14 +166,9 @@ public class ChatSocketController {
         TypingStatusEvent event = new TypingStatusEvent(
                 request.conversationId(), senderName, request.typing());
 
-        if (chatService.isGroupConversation(request.conversationId())) {
-            messagingTemplate.convertAndSend(
-                    "/topic/conversations/" + request.conversationId(), event);
-        } else {
-            String receiverEmail = chatService.getOtherMemberEmail(
-                    principal.getName(), request.conversationId());
-            messagingTemplate.convertAndSendToUser(receiverEmail, "/queue/typing", event);
-        }
+        String receiverEmail = chatService.getOtherMemberEmail(
+                principal.getName(), request.conversationId());
+        messagingTemplate.convertAndSendToUser(receiverEmail, "/queue/typing", event);
     }
 
     // =====================================
@@ -341,5 +336,12 @@ public class ChatSocketController {
     public String handleException(Exception exception) {
 
         return exception.getMessage();
+    }
+
+    // Sends validation errors (bad envelope, blocked user, ...) back to the sender only.
+    @org.springframework.messaging.handler.annotation.MessageExceptionHandler(IllegalArgumentException.class)
+    @org.springframework.messaging.simp.annotation.SendToUser(destinations = "/queue/errors", broadcast = false)
+    public java.util.Map<String, String> handleSocketError(IllegalArgumentException ex) {
+        return java.util.Map.of("error", ex.getMessage());
     }
 }

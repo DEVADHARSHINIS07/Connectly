@@ -28,6 +28,13 @@ public class Conversation {
     @Column(name = "disappearing_seconds")
     private Integer disappearingSeconds;
 
+    @Column(name = "direct_key", unique = true, length = 41)
+    private String directKey;
+
+    public String getDirectKey() { return directKey; }
+
+    public void setDirectKey(String directKey) { this.directKey = directKey; }
+
     public Conversation() {
     }
 

@@ -1,3 +1,4 @@
+
 package com.connectly.connectly.config;
 
 import com.connectly.connectly.security.JwtAuthenticationFilter;
@@ -20,34 +21,28 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
-    // Constructor injection
     public SecurityConfig(
             JwtAuthenticationFilter jwtAuthenticationFilter) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
     }
 
-    // Spring Security configuration
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http) throws Exception {
 
         http
-            // Disable CSRF for REST APIs
             .csrf(csrf -> csrf.disable())
 
-            // Enable CORS
             .cors(cors -> cors.configurationSource(
                 corsConfigurationSource()
             ))
 
-            // Stateless JWT authentication
             .sessionManagement(session -> session
                 .sessionCreationPolicy(
                     SessionCreationPolicy.STATELESS
                 )
             )
 
-            // URL authorization
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(
                     "/",
@@ -60,11 +55,9 @@ public class SecurityConfig {
                 .anyRequest().authenticated()
             )
 
-            // Disable default login mechanisms
             .formLogin(form -> form.disable())
             .httpBasic(basic -> basic.disable())
 
-            // Register JWT filter
             .addFilterBefore(
                 jwtAuthenticationFilter,
                 UsernamePasswordAuthenticationFilter.class
@@ -73,16 +66,16 @@ public class SecurityConfig {
         return http.build();
     }
 
-    // CORS configuration
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
 
         CorsConfiguration configuration =
                 new CorsConfiguration();
 
-        configuration.setAllowedOrigins(List.of(
-            "http://localhost:3000",
-            "http://localhost:5173"
+        // Allow Flutter Web's dynamic localhost ports
+        configuration.setAllowedOriginPatterns(List.of(
+            "http://localhost:*",
+            "http://127.0.0.1:*"
         ));
 
         configuration.setAllowedMethods(List.of(

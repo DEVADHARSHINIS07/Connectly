@@ -25,19 +25,9 @@ The original unpaginated history route remains available for compatibility. The 
 
 Accepted extensions: JPG/JPEG, PNG, GIF, WEBP, MP4, WEBM, PDF, TXT, DOC/DOCX, XLS/XLSX, PPT/PPTX, MP3, WAV, OGG, M4A, AAC. Maximum size is configured through `app.upload.max-file-size` (default 100 MiB). File extension, content type, and file signature are checked. The test page supports media previews and browser voice recording where `MediaRecorder` is available.
 
-## Phase C – groups
+## Phase C – removed
 
-| Feature | Route | Request |
-|---|---|---|
-| Create group | `POST /api/chat/groups` | `{ "name": "Project Team", "memberIds": [12, 13] }` (creator is added automatically) |
-| List members | `GET /api/chat/groups/{id}/members` | — |
-| Add member | `POST /api/chat/groups/{id}/members` | `{ "userId": 12 }` |
-| Remove member | `DELETE /api/chat/groups/{id}/members/{userId}` | — |
-| Change role | `PATCH /api/chat/groups/{id}/members/{userId}/role` | `{ "role": "ADMIN" }` or `{ "role": "MEMBER" }` |
-| Rename group | `PATCH /api/chat/groups/{id}/name` | `{ "name": "New name" }` |
-| Group presence | `GET /api/presence/conversations/{id}/members` | — |
-
-Group creator becomes `ADMIN`. Only group admins can add/remove members, rename a group, or change roles. A group must retain at least one admin. Group messages use the existing conversation WebSocket topic; typing events are broadcast to group members. Group delivery/read state is aggregated from per-recipient receipt rows.
+Group chat was removed. Every conversation has exactly two members. See `V2-FEATURES.md`.
 
 ## Phase D – conversation management
 

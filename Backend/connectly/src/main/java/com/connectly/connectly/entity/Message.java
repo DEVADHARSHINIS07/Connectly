@@ -1,4 +1,3 @@
-
 package com.connectly.connectly.entity;
 
 import jakarta.persistence.*;
@@ -20,6 +19,7 @@ public class Message {
     @JoinColumn(name = "sender_id", nullable = false)
     private User sender;
 
+    @jakarta.persistence.Convert(converter = com.connectly.connectly.crypto.MessageContentConverter.class)
     @Column(nullable = false, columnDefinition = "TEXT")
     private String content;
 

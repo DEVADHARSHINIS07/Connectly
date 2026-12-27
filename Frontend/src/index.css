@@ -1,0 +1,135 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-navy-950: #081124;
+  --color-navy-900: #0E1936;
+  --color-navy-850: #111F3F;
+  --color-navy-800: #18294F;
+  --color-navy-700: #253A68;
+}
+
+:root {
+  --connectly-bg: #F3F6FC;
+  --connectly-surface: #FFFFFF;
+  --connectly-surface-muted: #EAF0FA;
+  --connectly-border: #D7E1F1;
+  --connectly-text: #0F172A;
+  --connectly-text-muted: #51627E;
+
+  /* Default theme tokens sampled directly from the Connectly logo */
+  --connectly-accent: #347AFA;
+  --connectly-accent-hover: #2466E0;
+  --connectly-soft-light: #E8F0FF;
+  --connectly-soft-dark: #16284F;
+  --connectly-cyan: #14C7FE;
+  --connectly-violet: #9769FA;
+  --connectly-accent-text-light: #1D5ED9;
+  --connectly-accent-text-dark: #7EB0FF;
+  --connectly-gradient: linear-gradient(135deg, #14C7FE 0%, #347AFA 52%, #9769FA 100%);
+}
+
+.dark {
+  --connectly-bg: #081124;
+  --connectly-surface: #0E1936;
+  --connectly-surface-muted: #152447;
+  --connectly-border: #20335C;
+  --connectly-text: #F1F5F9;
+  --connectly-text-muted: #93A8CA;
+}
+
+/* Dynamic accent utility helpers bound to the user's selected theme color */
+.bg-accent {
+  background-color: var(--connectly-accent);
+}
+.hover\:bg-accent-hover:hover {
+  background-color: var(--connectly-accent-hover);
+}
+.bg-accent-soft {
+  background-color: var(--connectly-soft-light);
+}
+.dark .bg-accent-soft {
+  background-color: var(--connectly-soft-dark);
+}
+.text-accent {
+  color: var(--connectly-accent-text-light);
+}
+.dark .text-accent {
+  color: var(--connectly-accent-text-dark);
+}
+.border-accent {
+  border-color: var(--connectly-accent);
+}
+.bg-brand-gradient {
+  background-image: var(--connectly-gradient);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tech {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.25);
+  border-radius: 9999px;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.24);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--connectly-accent) 55%, transparent);
+}
+
+@keyframes msg-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-msg-enter {
+  animation: msg-enter 160ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-msg-enter {
+    animation: none;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}

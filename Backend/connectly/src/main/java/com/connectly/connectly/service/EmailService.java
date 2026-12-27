@@ -56,6 +56,16 @@ public class EmailService {
         }
     }
 
+    public void sendPasswordResetOtp(String email, String otp) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(senderEmail);
+        message.setTo(email);
+        message.setSubject("Connectly - Password Reset OTP");
+        message.setText("Your password reset OTP is: " + otp
+                + "\n\nIt is valid for 5 minutes. If you did not request it, ignore this email.");
+        mailSender.send(message);
+    }
+
     // Send new device login alert
     public void sendNewDeviceLoginAlert(String email) {
 

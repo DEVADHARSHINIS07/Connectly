@@ -64,6 +64,21 @@ public class User {
 
     private LocalDateTime updatedAt;
 
+    @Column(length = 140)
+    private String about;
+
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    @Column(name = "avatar_key", length = 100)
+    private String avatarKey;
+
+    public String getAbout() { return about; }
+
+    public void setAbout(String about) { this.about = about; }
+
+    public String getAvatarKey() { return avatarKey; }
+
+    public void setAvatarKey(String avatarKey) { this.avatarKey = avatarKey; }
+
     public User() {
     }
 

@@ -1,7 +1,6 @@
 package com.connectly.connectly.controller;
 
 import com.connectly.connectly.dto.PresenceResponse;
-import com.connectly.connectly.dto.PresenceMemberResponse;
 import com.connectly.connectly.entity.User;
 import com.connectly.connectly.repository.UserRepository;
 import com.connectly.connectly.service.ChatService;
@@ -56,11 +55,5 @@ public class PresenceController {
                 showOnline && otherUser.isOnline(),
                 showLastSeen ? otherUser.getLastSeen() : null
         );
-    }
-
-    @GetMapping("/conversations/{conversationId}/members")
-    public java.util.List<PresenceMemberResponse> getGroupPresence(
-            @PathVariable Long conversationId, Principal principal) {
-        return chatService.getGroupPresence(principal.getName(), conversationId);
     }
 }

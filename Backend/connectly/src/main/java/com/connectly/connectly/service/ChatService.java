@@ -6,9 +6,6 @@ import com.connectly.connectly.dto.MessageResponse;
 import com.connectly.connectly.dto.MessageReactionSummary;
 import com.connectly.connectly.dto.PagedMessagesResponse;
 import com.connectly.connectly.dto.AttachmentResponse;
-import com.connectly.connectly.dto.CreateGroupRequest;
-import com.connectly.connectly.dto.GroupMemberResponse;
-import com.connectly.connectly.dto.PresenceMemberResponse;
 import com.connectly.connectly.dto.ConversationSettingsRequest;
 import com.connectly.connectly.dto.ConversationSettingsResponse;
 
@@ -20,7 +17,6 @@ import com.connectly.connectly.entity.MessageStatus;
 import com.connectly.connectly.entity.MessageReaction;
 import com.connectly.connectly.entity.MessageAttachment;
 import com.connectly.connectly.entity.ConversationUserSetting;
-import com.connectly.connectly.entity.MessageRecipientReceipt;
 import com.connectly.connectly.entity.User;
 
 import com.connectly.connectly.repository.ConversationMemberRepository;
@@ -31,7 +27,6 @@ import com.connectly.connectly.repository.UserRepository;
 import com.connectly.connectly.repository.MessageReactionRepository;
 import com.connectly.connectly.repository.MessageAttachmentRepository;
 import com.connectly.connectly.repository.ConversationUserSettingRepository;
-import com.connectly.connectly.repository.MessageRecipientReceiptRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -56,7 +51,7 @@ public class ChatService {
     private final FileStorageService fileStorageService;
     private final ConversationUserSettingRepository settingsRepository;
     private final PrivacyService privacyService;
-    private final MessageRecipientReceiptRepository receiptRepository;
+    private final CryptoPolicyService cryptoPolicy;
 
     public ChatService(
             UserRepository userRepository,
@@ -69,7 +64,7 @@ public class ChatService {
             FileStorageService fileStorageService,
             ConversationUserSettingRepository settingsRepository,
             PrivacyService privacyService,
-            MessageRecipientReceiptRepository receiptRepository) {
+            CryptoPolicyService cryptoPolicy) {
 
         this.userRepository = userRepository;
         this.conversationRepository = conversationRepository;
@@ -81,7 +76,7 @@ public class ChatService {
         this.fileStorageService = fileStorageService;
         this.settingsRepository = settingsRepository;
         this.privacyService = privacyService;
-        this.receiptRepository = receiptRepository;
+        this.cryptoPolicy = cryptoPolicy;
     }
 
     private ConversationUserSetting getOrCreateSettings(User user, Conversation conversation) {
@@ -139,19 +134,18 @@ public class ChatService {
     public List<ConversationResponse> getArchivedConversations(String email) {
         User user = getUser(email);
         return settingsRepository.findByUser_Id(user.getId()).stream()
-                .filter(s -> s.isArchived() && s.getDeletedAt() == null)
+                .filter(s -> s.isArchived() && s.getDeletedAt() == null && "DIRECT".equals(s.getConversation().getType()))
                 .map(s -> {
                     Conversation c = s.getConversation();
                     List<ConversationMember> members = memberRepository.findByConversation_Id(c.getId());
-                    boolean group = "GROUP".equalsIgnoreCase(c.getType());
-                    User other = group ? null : members.stream().map(ConversationMember::getUser)
+                    User other = members.stream().map(ConversationMember::getUser)
                             .filter(u -> !u.getId().equals(user.getId())).findFirst().orElse(null);
                     Message last = messageRepository.findTopByConversation_IdOrderBySentAtDesc(c.getId()).orElse(null);
                     boolean clearedPreview = last != null && s.getClearedAt() != null && !last.getSentAt().isAfter(s.getClearedAt());
                     String lastContent = last == null || clearedPreview ? null : (last.isExpired() ? "This message has expired"
                             : (last.isDeletedForEveryone() ? "This message was deleted" : last.getContent()));
                     return new ConversationResponse(c.getId(), other == null ? null : other.getId(),
-                            group ? c.getName() : other.getName(), other == null ? null : other.getConnectId(),
+                            other == null ? null : other.getName(), other == null ? null : other.getConnectId(),
                             lastContent, last == null || clearedPreview ? null : last.getSentAt(), c.getCreatedAt(),
                             c.getType(), c.getName(), members.size(), members.stream()
                                     .filter(m -> m.getUser().getId().equals(user.getId()))
@@ -173,13 +167,14 @@ public class ChatService {
     public List<ConversationResponse> getConversations(String email) {
         User currentUser = getUser(email);
         List<ConversationMember> memberships = memberRepository.findByUser_Id(currentUser.getId());
-        return memberships.stream().map(membership -> {
+        return memberships.stream()
+                .filter(m -> "DIRECT".equals(m.getConversation().getType()))
+                .map(membership -> {
             Conversation conversation = membership.getConversation();
             List<ConversationMember> members = memberRepository.findByConversation_Id(conversation.getId());
             ConversationUserSetting setting = findSettingsOrDefault(currentUser, conversation);
             if (setting.getDeletedAt() != null || setting.isArchived()) return null;
-            boolean group = "GROUP".equalsIgnoreCase(conversation.getType());
-            User otherUser = group ? null : members.stream().map(ConversationMember::getUser)
+            User otherUser = members.stream().map(ConversationMember::getUser)
                     .filter(user -> !user.getId().equals(currentUser.getId())).findFirst()
                     .orElseThrow(() -> new IllegalStateException("Conversation member not found"));
             Message lastMessage = messageRepository.findTopByConversation_IdOrderBySentAtDesc(conversation.getId()).orElse(null);
@@ -189,7 +184,7 @@ public class ChatService {
                     ? "This message has expired" : (lastMessage.isDeletedForEveryone()
                     ? "This message was deleted" : lastMessage.getContent()));
             return new ConversationResponse(conversation.getId(), otherUser == null ? null : otherUser.getId(),
-                    group ? conversation.getName() : otherUser.getName(),
+                    otherUser.getName(),
                     otherUser == null ? null : otherUser.getConnectId(), lastContent,
                     lastMessage == null || clearedPreview ? null : lastMessage.getSentAt(), conversation.getCreatedAt(),
                     conversation.getType(), conversation.getName(), members.size(), membership.getRole(),
@@ -244,7 +239,9 @@ public class ChatService {
         }
 
         Conversation conversation = new Conversation();
-
+        // Unique key: at most one conversation per pair, even under concurrent requests.
+        conversation.setDirectKey(Math.min(currentUser.getId(), receiver.getId()) + ":"
+                + Math.max(currentUser.getId(), receiver.getId()));
         Conversation savedConversation =
                 conversationRepository.save(conversation);
 
@@ -260,137 +257,6 @@ public class ChatService {
         memberRepository.save(secondMember);
 
         return buildConversationResponse(savedConversation, receiver, currentUser);
-    }
-
-    @Transactional
-    public ConversationResponse createGroup(String email, String name, List<Long> memberIds) {
-        User creator = getUser(email);
-        if (name == null || name.isBlank() || name.trim().length() > 100) {
-            throw new IllegalArgumentException("Group name must contain 1 to 100 characters");
-        }
-        long additionalMembers = memberIds == null ? 0 : memberIds.stream()
-                .filter(id -> id != null && !id.equals(creator.getId())).distinct().count();
-        if (additionalMembers < 1) throw new IllegalArgumentException("A group must have at least two members including you");
-        Conversation group = new Conversation();
-        group.setType("GROUP");
-        group.setName(name.trim());
-        Conversation saved = conversationRepository.save(group);
-        ConversationMember admin = new ConversationMember();
-        admin.setConversation(saved);
-        admin.setUser(creator);
-        admin.setRole("ADMIN");
-        memberRepository.save(admin);
-        if (memberIds != null) {
-            for (Long memberId : memberIds.stream().filter(id -> id != null && !id.equals(creator.getId())).distinct().toList()) {
-                User member = userRepository.findById(memberId)
-                        .orElseThrow(() -> new IllegalArgumentException("Group member not found: " + memberId));
-                ConversationMember membership = new ConversationMember();
-                membership.setConversation(saved);
-                membership.setUser(member);
-                membership.setRole("MEMBER");
-                memberRepository.save(membership);
-            }
-        }
-        return buildGroupResponse(saved, creator);
-    }
-
-    @Transactional
-    public ConversationResponse renameGroup(String email, Long conversationId, String name) {
-        Conversation group = requireGroupAdmin(email, conversationId);
-        if (name == null || name.isBlank() || name.trim().length() > 100) {
-            throw new IllegalArgumentException("Group name must contain 1 to 100 characters");
-        }
-        group.setName(name.trim());
-        User current = getUser(email);
-        return buildGroupResponse(conversationRepository.save(group), current);
-    }
-
-    @Transactional
-    public GroupMemberResponse addGroupMember(String email, Long conversationId, Long userId) {
-        Conversation conversation = requireGroupAdmin(email, conversationId);
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found"));
-        if (memberRepository.existsByConversation_IdAndUser_Id(conversationId, userId)) {
-            throw new IllegalArgumentException("User is already a group member");
-        }
-        ConversationMember member = new ConversationMember();
-        member.setConversation(conversation);
-        member.setUser(user);
-        member.setRole("MEMBER");
-        ConversationMember saved = memberRepository.save(member);
-        return toGroupMemberResponse(saved);
-    }
-
-    @Transactional
-    public void removeGroupMember(String email, Long conversationId, Long userId) {
-        requireGroupAdmin(email, conversationId);
-        ConversationMember target = memberRepository.findByConversation_IdAndUser_Id(conversationId, userId)
-                .orElseThrow(() -> new IllegalArgumentException("Group member not found"));
-        if ("ADMIN".equals(target.getRole())) {
-            long admins = memberRepository.findByConversation_Id(conversationId).stream()
-                    .filter(m -> "ADMIN".equals(m.getRole())).count();
-            if (admins <= 1) throw new IllegalArgumentException("Cannot remove the last group admin");
-        }
-        memberRepository.delete(target);
-        receiptRepository.deleteByUserAndConversation(userId, conversationId);
-        messageRepository.findByConversation_IdOrderBySentAtAsc(conversationId).forEach(this::recomputeGroupMessageStatus);
-    }
-
-    @Transactional
-    public GroupMemberResponse updateGroupRole(String email, Long conversationId, Long userId, String role) {
-        requireGroupAdmin(email, conversationId);
-        if (role == null || !(role.equalsIgnoreCase("ADMIN") || role.equalsIgnoreCase("MEMBER"))) {
-            throw new IllegalArgumentException("Role must be ADMIN or MEMBER");
-        }
-        ConversationMember target = memberRepository.findByConversation_IdAndUser_Id(conversationId, userId)
-                .orElseThrow(() -> new IllegalArgumentException("Group member not found"));
-        if ("ADMIN".equals(target.getRole()) && "MEMBER".equalsIgnoreCase(role)) {
-            long admins = memberRepository.findByConversation_Id(conversationId).stream()
-                    .filter(m -> "ADMIN".equals(m.getRole())).count();
-            if (admins <= 1) throw new IllegalArgumentException("A group must retain at least one admin");
-        }
-        target.setRole(role.toUpperCase());
-        return toGroupMemberResponse(memberRepository.save(target));
-    }
-
-    @Transactional(readOnly = true)
-    public List<GroupMemberResponse> getGroupMembers(String email, Long conversationId) {
-        requireConversationMember(email, conversationId);
-        if (!isGroup(conversationId)) throw new IllegalArgumentException("Conversation is not a group");
-        return memberRepository.findByConversation_Id(conversationId).stream().map(this::toGroupMemberResponse).toList();
-    }
-
-    private Conversation requireGroupAdmin(String email, Long conversationId) {
-        User user = requireConversationMember(email, conversationId);
-        Conversation conversation = conversationRepository.findById(conversationId)
-                .orElseThrow(() -> new IllegalArgumentException("Conversation not found"));
-        if (!"GROUP".equalsIgnoreCase(conversation.getType())) throw new IllegalArgumentException("Conversation is not a group");
-        ConversationMember membership = memberRepository.findByConversation_IdAndUser_Id(conversationId, user.getId())
-                .orElseThrow(() -> new IllegalArgumentException("Group membership not found"));
-        if (!"ADMIN".equals(membership.getRole())) throw new IllegalArgumentException("Only group admins can perform this action");
-        return conversation;
-    }
-
-    private boolean isGroup(Long conversationId) {
-        return conversationRepository.findById(conversationId)
-                .map(c -> "GROUP".equalsIgnoreCase(c.getType())).orElse(false);
-    }
-
-    private GroupMemberResponse toGroupMemberResponse(ConversationMember member) {
-        User user = member.getUser();
-        return new GroupMemberResponse(user.getId(), user.getName(), user.getConnectId(), member.getRole(), member.getJoinedAt());
-    }
-
-    private ConversationResponse buildGroupResponse(Conversation conversation, User currentUser) {
-        List<ConversationMember> members = memberRepository.findByConversation_Id(conversation.getId());
-        ConversationMember myMembership = members.stream().filter(m -> m.getUser().getId().equals(currentUser.getId())).findFirst().orElseThrow();
-        Message last = messageRepository.findTopByConversation_IdOrderBySentAtDesc(conversation.getId()).orElse(null);
-        ConversationUserSetting setting = getOrCreateSettings(currentUser, conversation);
-        boolean clearedPreview = last != null && setting.getClearedAt() != null && !last.getSentAt().isAfter(setting.getClearedAt());
-        return new ConversationResponse(conversation.getId(), null, conversation.getName(), null,
-                last == null || clearedPreview ? null : (last.isExpired() ? "This message has expired" : (last.isDeletedForEveryone() ? "This message was deleted" : last.getContent())),
-                last == null || clearedPreview ? null : last.getSentAt(), conversation.getCreatedAt(), "GROUP", conversation.getName(), members.size(), myMembership.getRole(),
-                setting.isArchived(), setting.isPinned(), setting.isMuted());
     }
 
     @Transactional
@@ -467,6 +333,9 @@ public class ChatService {
     public PagedMessagesResponse searchMessages(
             String email, Long conversationId, String keyword,
             LocalDateTime fromDate, LocalDateTime toDate, int page, int size) {
+        if (cryptoPolicy.isRequired()) {
+            throw new IllegalArgumentException("Messages are end-to-end encrypted; search on the client after decrypting");
+        }
         User currentUser = requireConversationMember(email, conversationId);
         validatePage(page, size);
         if (keyword == null || keyword.isBlank()) {
@@ -552,7 +421,6 @@ public class ChatService {
     // =====================================
 
     private void ensureDirectMessagingAllowed(User sender, Long conversationId) {
-        if (isGroup(conversationId)) return;
         List<ConversationMember> participants = memberRepository.findByConversation_Id(conversationId);
         participants.stream().map(ConversationMember::getUser)
                 .filter(user -> !user.getId().equals(sender.getId()))
@@ -587,12 +455,6 @@ public class ChatService {
             );
         }
 
-        if (content.length() > 4000) {
-            throw new IllegalArgumentException(
-                    "Message is too long (max 4000 characters)"
-            );
-        }
-
         User sender = getUser(email);
 
         boolean isMember =
@@ -620,6 +482,7 @@ public class ChatService {
         Message message = new Message();
         message.setConversation(conversation);
         message.setSender(sender);
+        cryptoPolicy.checkText(content.trim(), sender.getId(), conversationId);
         message.setContent(content.trim());
 
         if (replyToMessageId != null) {
@@ -638,9 +501,6 @@ public class ChatService {
             message.setExpiresAt(LocalDateTime.now().plusSeconds(conversation.getDisappearingSeconds()));
         }
         Message saved = messageRepository.save(message);
-        if ("GROUP".equalsIgnoreCase(conversation.getType())) {
-            createGroupReceipts(saved);
-        }
 
         conversation.setLastMessageAt(saved.getSentAt());
         conversationRepository.save(conversation);
@@ -649,7 +509,7 @@ public class ChatService {
     }
 
     @Transactional
-    public MessageResponse forwardMessage(String email, Long messageId, Long targetConversationId) {
+    public MessageResponse forwardMessage(String email, Long messageId, Long targetConversationId, String encryptedContent) {
         User currentUser = requireConversationMember(email, targetConversationId);
         ensureConversationNotDeleted(currentUser, targetConversationId);
         ensureDirectMessagingAllowed(currentUser, targetConversationId);
@@ -666,7 +526,10 @@ public class ChatService {
             forwarded.setExpiresAt(LocalDateTime.now().plusSeconds(targetConversation.getDisappearingSeconds()));
         }
         forwarded.setSender(currentUser);
-        forwarded.setContent(original.getContent());
+        // The server cannot re-encrypt: the client must supply ciphertext for the target pair.
+        String forwardedContent = encryptedContent != null ? encryptedContent : original.getContent();
+        cryptoPolicy.checkText(forwardedContent, currentUser.getId(), targetConversationId);
+        forwarded.setContent(forwardedContent);
         forwarded.setForwarded(true);
         forwarded.setForwardedFromMessageId(original.getId());
         Message saved = messageRepository.save(forwarded);
@@ -686,7 +549,6 @@ public class ChatService {
                 copiedAttachment.setFileSize(copy.size());
                 attachmentRepository.save(copiedAttachment);
             }
-            if ("GROUP".equalsIgnoreCase(targetConversation.getType())) createGroupReceipts(saved);
             targetConversation.setLastMessageAt(saved.getSentAt());
             return toMessageResponse(saved);
         } catch (RuntimeException ex) {
@@ -729,7 +591,7 @@ public class ChatService {
     @Transactional
     public MessageResponse uploadAttachment(
             String email, Long conversationId, MultipartFile file,
-            String requestedType, String caption) {
+            String requestedType, String caption, boolean encrypted) {
         User sender = requireConversationMember(email, conversationId);
         ensureConversationNotDeleted(sender, conversationId);
         ensureDirectMessagingAllowed(sender, conversationId);
@@ -737,9 +599,17 @@ public class ChatService {
         if (!List.of("IMAGE", "VIDEO", "DOCUMENT", "AUDIO", "VOICE").contains(type)) {
             throw new IllegalArgumentException("Unsupported attachment type");
         }
-        if (caption != null && caption.length() > 4000) throw new IllegalArgumentException("Caption is too long");
-        FileStorageService.StoredFile stored = fileStorageService.store(file);
-        boolean categoryMatches = switch (type) {
+        if (cryptoPolicy.isRequired() && !encrypted) {
+            throw new IllegalArgumentException("Attachments must be encrypted on the client (encrypted=true)");
+        }
+        if (encrypted || (caption != null && !caption.isBlank())) {
+            // For encrypted files the envelope carries the file name, MIME type and file key.
+            cryptoPolicy.checkText(caption == null ? "" : caption.trim(), sender.getId(), conversationId, encrypted);
+        }
+        FileStorageService.StoredFile stored = encrypted
+                ? fileStorageService.storeEncrypted(file)
+                : fileStorageService.store(file);
+        boolean categoryMatches = encrypted || switch (type) {
             case "IMAGE" -> stored.contentType().startsWith("image/");
             case "VIDEO" -> stored.contentType().startsWith("video/");
             case "AUDIO", "VOICE" -> stored.contentType().startsWith("audio/");
@@ -748,6 +618,7 @@ public class ChatService {
                     && !stored.contentType().startsWith("audio/");
             default -> false;
         };
+
         if (!categoryMatches) {
             fileStorageService.delete(stored.key());
             throw new IllegalArgumentException("Selected attachment category does not match the file type");
@@ -766,7 +637,6 @@ public class ChatService {
         }
         try {
             Message savedMessage = messageRepository.save(message);
-            if ("GROUP".equalsIgnoreCase(conversation.getType())) createGroupReceipts(savedMessage);
             MessageAttachment attachment = new MessageAttachment();
             attachment.setMessage(savedMessage);
             attachment.setOriginalName(stored.originalName());
@@ -827,12 +697,6 @@ public class ChatService {
             );
         }
 
-        if (newContent.length() > 4000) {
-            throw new IllegalArgumentException(
-                    "Message is too long (max 4000 characters)"
-            );
-        }
-
         User currentUser = getUser(email);
 
         Message message = messageRepository.findById(messageId)
@@ -853,6 +717,7 @@ public class ChatService {
             throw new IllegalArgumentException("Deleted or expired message cannot be edited");
         }
 
+        cryptoPolicy.checkText(newContent.trim(), currentUser.getId(), message.getConversation().getId());
         message.setContent(newContent.trim());
         message.setEditedAt(LocalDateTime.now());
 
@@ -971,42 +836,6 @@ public class ChatService {
         return toMessageResponse(updated);
     }
 
-    private void createGroupReceipts(Message message) {
-        if (!receiptRepository.findByMessage_Id(message.getId()).isEmpty()) return;
-        List<ConversationMember> members = memberRepository.findByConversation_Id(message.getConversation().getId());
-        for (ConversationMember member : members) {
-            User recipient = member.getUser();
-            if (recipient.getId().equals(message.getSender().getId())) continue;
-            if (receiptRepository.findByMessage_IdAndUser_Id(message.getId(), recipient.getId()).isEmpty()) {
-                MessageRecipientReceipt receipt = new MessageRecipientReceipt();
-                receipt.setMessage(message); receipt.setUser(recipient); receipt.setStatus(MessageStatus.SENT);
-                receiptRepository.save(receipt);
-            }
-        }
-    }
-
-    private void recomputeGroupMessageStatus(Message message) {
-        List<MessageRecipientReceipt> receipts = receiptRepository.findByMessage_Id(message.getId());
-        if (receipts.isEmpty()) return;
-        boolean allDelivered = receipts.stream().allMatch(r -> r.getStatus() == MessageStatus.DELIVERED || r.getStatus() == MessageStatus.READ);
-        boolean allRead = receipts.stream().allMatch(r -> r.getStatus() == MessageStatus.READ);
-        if (allRead) {
-            message.setStatus(MessageStatus.READ);
-            message.setReadAt(receipts.stream().map(MessageRecipientReceipt::getReadAt).filter(java.util.Objects::nonNull).max(LocalDateTime::compareTo).orElse(LocalDateTime.now()));
-            message.setDeliveredAt(receipts.stream().map(MessageRecipientReceipt::getDeliveredAt).filter(java.util.Objects::nonNull).max(LocalDateTime::compareTo).orElse(LocalDateTime.now()));
-        } else if (allDelivered) {
-            message.setStatus(MessageStatus.DELIVERED);
-            message.setDeliveredAt(receipts.stream().map(MessageRecipientReceipt::getDeliveredAt).filter(java.util.Objects::nonNull).max(LocalDateTime::compareTo).orElse(LocalDateTime.now()));
-        } else {
-            message.setStatus(MessageStatus.SENT);
-        }
-        messageRepository.save(message);
-    }
-
-    // =====================================
-    // MARK ONE MESSAGE AS DELIVERED
-    // =====================================
-
     @Transactional
     public MessageResponse markMessageDelivered(
             String email,
@@ -1047,17 +876,7 @@ public class ChatService {
             );
         }
 
-        if (isGroup(conversationId)) {
-            createGroupReceipts(message);
-            MessageRecipientReceipt receipt = receiptRepository.findByMessage_IdAndUser_Id(messageId, receiver.getId())
-                    .orElseThrow(() -> new IllegalArgumentException("Recipient receipt not found"));
-            if (receipt.getStatus() == MessageStatus.SENT) {
-                receipt.setStatus(MessageStatus.DELIVERED);
-                receipt.setDeliveredAt(LocalDateTime.now());
-                receiptRepository.save(receipt);
-            }
-            recomputeGroupMessageStatus(message);
-        } else if (message.getStatus() == MessageStatus.SENT) {
+        if (message.getStatus() == MessageStatus.SENT) {
             message.setStatus(MessageStatus.DELIVERED);
             message.setDeliveredAt(LocalDateTime.now());
 
@@ -1098,23 +917,6 @@ public class ChatService {
 
         List<Message> incomingMessages =
                 messageRepository.findByConversation_IdOrderBySentAtAsc(conversationId);
-
-        if (isGroup(conversationId)) {
-            return incomingMessages.stream()
-                    .filter(message -> !message.getSender().getId().equals(reader.getId()))
-                    .map(message -> {
-                        createGroupReceipts(message);
-                        MessageRecipientReceipt receipt = receiptRepository.findByMessage_IdAndUser_Id(message.getId(), reader.getId()).orElseThrow();
-                        if (receipt.getStatus() != MessageStatus.READ) {
-                            if (receipt.getDeliveredAt() == null) receipt.setDeliveredAt(LocalDateTime.now());
-                            receipt.setStatus(MessageStatus.READ);
-                            receipt.setReadAt(LocalDateTime.now());
-                            receiptRepository.save(receipt);
-                            recomputeGroupMessageStatus(message);
-                        }
-                        return toMessageResponse(message);
-                    }).toList();
-        }
 
         return incomingMessages.stream()
                 .filter(message ->
@@ -1217,25 +1019,6 @@ public class ChatService {
     @Transactional(readOnly = true)
     public void validateConversationMember(String email, Long conversationId) {
         requireConversationMember(email, conversationId);
-    }
-
-    @Transactional(readOnly = true)
-    public boolean isGroupConversation(Long conversationId) { return isGroup(conversationId); }
-
-    @Transactional(readOnly = true)
-    public List<PresenceMemberResponse> getGroupPresence(String email, Long conversationId) {
-        User viewer = requireConversationMember(email, conversationId);
-        return memberRepository.findByConversation_Id(conversationId).stream()
-                .map(ConversationMember::getUser)
-                .map(user -> {
-                    boolean self = user.getId().equals(viewer.getId());
-                    boolean blocked = !self && privacyService.isBlocked(viewer.getId(), user.getId());
-                    boolean showOnline = self || (!blocked && privacyService.canSeeOnline(user.getId()));
-                    boolean showLastSeen = self || (!blocked && privacyService.canSeeLastSeen(user.getId()));
-                    return new PresenceMemberResponse(user.getId(), user.getName(),
-                            self || (showOnline && user.isOnline()),
-                            showLastSeen ? user.getLastSeen() : null);
-                }).toList();
     }
 
     @Transactional(readOnly = true)

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="cMain" x1="18" y1="22" x2="100" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0CE8FF"/>
+      <stop offset="42%" stop-color="#2B7FFF"/>
+      <stop offset="72%" stop-color="#6D5CFF"/>
+      <stop offset="100%" stop-color="#B855FF"/>
+    </linearGradient>
+    <linearGradient id="cHi" x1="20" y1="16" x2="96" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8CF5FF" stop-opacity="0.85"/>
+      <stop offset="50%" stop-color="#77A8FF" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#DF9BFF" stop-opacity="0.85"/>
+    </linearGradient>
+    <radialGradient id="cAmb" cx="50%" cy="50%" r="52%">
+      <stop offset="0%" stop-color="#2E7BFF" stop-opacity="0.34"/>
+      <stop offset="60%" stop-color="#7B3FE4" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#0B1530" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cBg" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#13244C"/>
+      <stop offset="55%" stop-color="#0D1836"/>
+      <stop offset="100%" stop-color="#12143A"/>
+    </linearGradient>
+    <linearGradient id="cRim" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#14C7FE" stop-opacity="0.55"/>
+      <stop offset="50%" stop-color="#347AFA" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#A855F7" stop-opacity="0.55"/>
+    </linearGradient>
+    <filter id="g" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="4" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <rect x="2" y="2" width="116" height="116" rx="28" fill="url(#cBg)"/>
+  <rect x="2.75" y="2.75" width="114.5" height="114.5" rx="27.25" stroke="url(#cRim)" stroke-width="1.5"/>
+  <circle cx="60" cy="60" r="46" fill="url(#cAmb)"/>
+  <g filter="url(#g)">
+    <circle cx="29" cy="52" r="7.5" fill="#10DBFF"/>
+    <circle cx="33" cy="70" r="7.5" fill="#1FA8FF"/>
+    <circle cx="52" cy="88" r="7" fill="#4672FF"/>
+    <path d="M84.5 39.5 A29.5 29.5 0 1 0 84.5 80.5" stroke="url(#cMain)" stroke-width="12.5" stroke-linecap="round"/>
+    <path d="M78.5 36.2 L88 41.5" stroke="url(#cMain)" stroke-width="9.5" stroke-linecap="round"/>
+    <path d="M78.5 83.8 L88 78.5" stroke="url(#cMain)" stroke-width="9.5" stroke-linecap="round"/>
+    <circle cx="88.5" cy="41.5" r="11.5" fill="#A65AFF"/>
+    <circle cx="88.5" cy="78.5" r="11.5" fill="#B154FF"/>
+    <path d="M82 39 A29.5 29.5 0 1 0 82 81" stroke="url(#cHi)" stroke-width="2.2" stroke-linecap="round" stroke-opacity="0.65"/>
+    <circle cx="86" cy="37.5" r="3.2" fill="#FFFFFF" fill-opacity="0.45"/>
+    <circle cx="86" cy="74.5" r="3.2" fill="#FFFFFF" fill-opacity="0.4"/>
+  </g>
+</svg>

@@ -146,9 +146,6 @@ button:disabled { opacity:.45; cursor:not-allowed; }
     <button id="createBtn" class="ghost" disabled>Create / open</button>
   </div>
   <div class="row">
-    <input id="groupName" placeholder="New group name">
-    <input id="groupMemberIds" placeholder="Member user IDs (comma separated)">
-    <button id="createGroupBtn" class="ghost" disabled>Create group</button>
   </div>
   <div class="row">
     <select id="convSelect" disabled>
@@ -197,13 +194,6 @@ button:disabled { opacity:.45; cursor:not-allowed; }
     <button id="cancelScheduledBtn" class="ghost" disabled>Cancel scheduled</button>
   </div>
   <div class="row">
-    <input id="groupManageUserId" type="number" placeholder="Group member user ID">
-    <button id="addGroupMemberBtn" class="ghost" disabled>Add member</button>
-    <button id="removeGroupMemberBtn" class="ghost" disabled>Remove member</button>
-    <select id="groupMemberRole" disabled><option value="MEMBER">MEMBER</option><option value="ADMIN">ADMIN</option></select>
-    <button id="updateGroupRoleBtn" class="ghost" disabled>Update member role</button>
-    <button id="listGroupMembersBtn" class="ghost" disabled>List members</button>
-    <button id="renameGroupBtn" class="ghost" disabled>Rename group</button>
   </div>
 </section>
 
@@ -266,6 +256,137 @@ button:disabled { opacity:.45; cursor:not-allowed; }
 
 </main>
 
+<section id="profileBox" style="display:none; margin:12px 0; padding:12px; border:1px solid #8884; border-radius:8px">
+  <strong>My profile</strong><br>
+  <img id="avatarPreview" alt="My profile picture" style="display:none; width:96px; height:96px; border-radius:50%; object-fit:cover">
+  <input id="avatarFile" type="file" accept="image/*">
+  <button id="avatarUploadBtn" type="button">Upload picture</button>
+  <button id="avatarRemoveBtn" type="button">Remove picture</button><br>
+  <input id="profileName" placeholder="Name" maxlength="100">
+  <input id="profileAbout" placeholder="About" maxlength="140">
+  <button id="profileSaveBtn" type="button">Save profile</button>
+  <div id="profileStatus"></div>
+  <button id="peerProfileBtn" type="button">Show other user's picture</button><br>
+  <img id="peerAvatar" alt="Other user's profile picture" style="display:none; width:96px; height:96px; border-radius:50%; object-fit:cover">
+</section>
+
+<script id="e2ee">
+// End-to-end encryption (same wire format as docs/e2ee-client-reference.mjs). Private keys never leave this browser.
+window.ConnectlyE2EE = function (api, userId) {
+  var subtle = window.crypto && window.crypto.subtle;
+  if (!subtle) throw new Error('Encryption needs http://localhost or https://');
+  var PREFIX = 'e2ee:v1:', FILE = 'connectly-file:v1:', MAX_BYTES = 5800;
+  var enc = new TextEncoder(), dec = new TextDecoder(), mine, peers = {}, publicKeys = {};
+
+  function b64(buf) { var b = new Uint8Array(buf), out = ''; for (var i = 0; i < b.length; i++) out += String.fromCharCode(b[i]); return btoa(out); }
+  function url(buf) { return b64(buf).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function bytes(text) { return Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), function (c) { return c.charCodeAt(0); }); }
+
+  function db(mode, run) {
+    return new Promise(function (resolve, reject) {
+      var open = indexedDB.open('connectly-e2ee', 1);
+      open.onupgradeneeded = function () { open.result.createObjectStore('keys'); };
+      open.onerror = function () { reject(open.error); };
+      open.onsuccess = function () {
+        var tx = open.result.transaction('keys', mode), request = run(tx.objectStore('keys'));
+        tx.oncomplete = function () { open.result.close(); resolve(request.result); };
+        tx.onerror = function () { reject(tx.error); };
+      };
+    });
+  }
+  var slot = location.origin + ':' + userId;
+
+  async function init() {
+    mine = await db('readonly', function (st) { return st.get(slot); });
+    if (!mine) {
+      var pair = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+      mine = { privateKey: pair.privateKey, publicKey: b64(await subtle.exportKey('spki', pair.publicKey)), ids: [] };
+    }
+    var saved = await api('/api/keys/me', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ publicKey: mine.publicKey }) });
+    mine.keyId = saved.keyId;
+    if (mine.ids.indexOf(saved.keyId) < 0) mine.ids.push(saved.keyId);
+    await db('readwrite', function (st) { return st.put(mine, slot); });
+    return saved.fingerprint;
+  }
+
+  async function peerOf(cid) {
+    if (!peers[cid]) {
+      var all = (await api('/api/chat/conversations')).concat(await api('/api/chat/conversations/archived'));
+      all.forEach(function (c) { peers[c.id] = c.otherUserId; });
+    }
+    if (!peers[cid]) throw new Error('Conversation #' + cid + ' not found');
+    return peers[cid];
+  }
+
+  async function aesKey(theirPublic, cid) {
+    var theirs = await subtle.importKey('spki', bytes(theirPublic), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    var secret = await subtle.deriveBits({ name: 'ECDH', public: theirs }, mine.privateKey, 256);
+    var material = await subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
+    return subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: enc.encode('connectly:v1:' + cid) },
+      material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  function aad(c, s, r) { return enc.encode(c + ':' + s + ':' + r); }
+
+  async function encrypt(cid, text) {
+    if (!mine || !mine.keyId) throw new Error('Encryption is not ready. Log in again.');
+    if (enc.encode(text).length > MAX_BYTES) throw new Error('Message is too long to encrypt');
+    // Always ask for the latest peer key, so a key change is picked up.
+    var theirs = await api('/api/keys/users/' + await peerOf(cid));
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    var data = await subtle.encrypt({ name: 'AES-GCM', iv: iv, additionalData: aad(cid, mine.keyId, theirs.keyId) },
+      await aesKey(theirs.publicKey, cid), enc.encode(text));
+    return PREFIX + mine.keyId + ':' + theirs.keyId + ':' + url(iv) + ':' + url(data);
+  }
+
+  async function decrypt(cid, value) {
+    var p = value.split(':'), sender = Number(p[2]), recipient = Number(p[3]);
+    var otherId = mine.ids.indexOf(sender) >= 0 ? recipient : sender;
+    if (!publicKeys[otherId]) publicKeys[otherId] = (await api('/api/keys/' + otherId)).publicKey;
+    return dec.decode(await subtle.decrypt({ name: 'AES-GCM', iv: bytes(p[4]), additionalData: aad(cid, sender, recipient) },
+      await aesKey(publicKeys[otherId], cid), bytes(p[5])));
+  }
+
+  async function open(cid, value) {
+    if (typeof value !== 'string' || value.indexOf(PREFIX) !== 0) return { text: value };
+    try {
+      var plain = await decrypt(cid, value);
+      if (plain.indexOf(FILE) !== 0) return { text: plain, plain: plain };
+      var file = JSON.parse(plain.slice(FILE.length));
+      return { text: file.caption || 'Attachment: ' + file.name, plain: plain, file: file };
+    } catch (e) {
+      return { text: '[Cannot decrypt on this device]', failed: true };
+    }
+  }
+
+  async function message(cid, m) {
+    if (!m) return m;
+    var body = await open(cid, m.content);
+    var copy = Object.assign({}, m, { content: body.text, plain: body.plain, file: body.file, failed: body.failed });
+    if (m.replyToContent) copy.replyToContent = (await open(cid, m.replyToContent)).text;
+    return copy;
+  }
+
+  function fileText(meta) { return FILE + JSON.stringify(meta); }
+
+  async function encryptFile(file, caption) {
+    var key = await subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    var data = await subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, await file.arrayBuffer());
+    return { blob: new Blob([data], { type: 'application/octet-stream' }),
+      plain: fileText({ name: file.name, mime: file.type || 'application/octet-stream', caption: caption || '',
+        key: b64(await subtle.exportKey('raw', key)), iv: b64(iv) }) };
+  }
+
+  async function decryptFile(meta, blob) {
+    var key = await subtle.importKey('raw', bytes(meta.key), 'AES-GCM', false, ['decrypt']);
+    var data = await subtle.decrypt({ name: 'AES-GCM', iv: bytes(meta.iv) }, key, await blob.arrayBuffer());
+    return new Blob([data], { type: meta.mime });
+  }
+
+  return { init: init, encrypt: encrypt, message: message, encryptFile: encryptFile, decryptFile: decryptFile, fileText: fileText };
+};
+</script>
 <script>
 (function () {
 
@@ -425,18 +546,8 @@ button:disabled { opacity:.45; cursor:not-allowed; }
     if (!token || !convId) return Promise.resolve();
 
     var selected = conversationData[Number(convId)];
-    var presencePath = selected && selected.type === 'GROUP'
-      ? '/api/presence/conversations/' + convId + '/members'
-      : '/api/presence/conversations/' + convId;
+    var presencePath = '/api/presence/conversations/' + convId;
     return api(presencePath).then(function (user) {
-
-      if (Array.isArray(user)) {
-        var onlineCount = user.filter(function (member) { return member.online; }).length;
-        $('presenceStatus').querySelector('.presence-dot').className = 'presence-dot' + (onlineCount > 1 ? ' online' : '');
-        $('presenceText').textContent = 'Group presence: ' + onlineCount + '/' + user.length + ' online';
-        log('Group presence loaded: ' + JSON.stringify(user));
-        return;
-      }
 
       // PresenceController returns one PresenceResponse object,
       // not an array.
@@ -534,23 +645,25 @@ button:disabled { opacity:.45; cursor:not-allowed; }
     (m.attachments || []).forEach(function (attachment) {
       var link = document.createElement('a');
       link.href = $('base').value.replace(/\/$/, '') + attachment.downloadUrl;
-      link.textContent = '📎 ' + attachment.originalName + ' (' + attachment.attachmentType + ')';
+      var fileName = m.file ? m.file.name : attachment.originalName;
+      link.textContent = '📎 ' + fileName + ' (' + attachment.attachmentType + ')';
       link.rel = 'noopener';
       link.style.display = 'block'; link.style.marginTop = '5px'; link.style.color = 'var(--accent)';
       link.onclick = function (event) {
         event.preventDefault();
         fetch(link.href, { headers: { 'Authorization': 'Bearer ' + token } })
           .then(function (response) { if (!response.ok) throw new Error('Download failed: HTTP ' + response.status); return response.blob(); })
+          .then(function (blob) { return m.file ? e2ee.decryptFile(m.file, blob) : blob; })
           .then(function (blob) {
             var objectUrl = URL.createObjectURL(blob);
             if (attachment.attachmentType === 'IMAGE') {
-              var img = document.createElement('img'); img.src = objectUrl; img.alt = attachment.originalName; img.style.maxWidth = '220px'; img.style.display = 'block'; d.insertBefore(img, s);
+              var img = document.createElement('img'); img.src = objectUrl; img.alt = fileName; img.style.maxWidth = '220px'; img.style.display = 'block'; d.insertBefore(img, s);
             } else if (attachment.attachmentType === 'VIDEO') {
               var video = document.createElement('video'); video.src = objectUrl; video.controls = true; video.style.maxWidth = '260px'; video.style.display = 'block'; d.insertBefore(video, s);
             } else if (attachment.attachmentType === 'AUDIO' || attachment.attachmentType === 'VOICE') {
               var audio = document.createElement('audio'); audio.src = objectUrl; audio.controls = true; audio.style.display = 'block'; d.insertBefore(audio, s);
             } else {
-              var a = document.createElement('a'); a.href = objectUrl; a.download = attachment.originalName; a.click();
+              var a = document.createElement('a'); a.href = objectUrl; a.download = fileName; a.click();
             }
           }).catch(function (error) { log(error.message); });
       };
@@ -603,6 +716,9 @@ button:disabled { opacity:.45; cursor:not-allowed; }
       deleted: !!(m.deletedForEveryone || m.expired)
     };
 
+    entry.plain = m.plain;
+    entry.file = m.file;
+    entry.failed = m.failed;
     messageElements[m.id] = entry;
 
     if (!entry.deleted) {
@@ -642,15 +758,18 @@ button:disabled { opacity:.45; cursor:not-allowed; }
             return;
           }
 
-          stomp.publish({
-            destination: '/app/chat.edit',
-            body: JSON.stringify({
-              messageId: Number(m.id),
-              content: newText
-            })
-          });
+          var convId = Number(subscribedConv);
+          var file = (messageElements[m.id] || {}).file;
+          // Editing a file caption must keep the file key inside the encrypted body.
+          var plain = file ? e2ee.fileText(Object.assign({}, file, { caption: newText })) : newText;
 
-          log('EDIT request sent for message #' + m.id);
+          encryptText(convId, plain).then(function (content) {
+            stomp.publish({
+              destination: '/app/chat.edit',
+              body: JSON.stringify({ messageId: Number(m.id), content: content })
+            });
+            log('EDIT request sent for message #' + m.id);
+          }).catch(function (e) { log('Edit failed: ' + e.message); alert(e.message); });
         };
 
         actions.appendChild(editButton);
@@ -721,13 +840,19 @@ button:disabled { opacity:.45; cursor:not-allowed; }
       forwardButton.onclick = function () {
         var targetId = prompt('Enter target conversation ID:');
         if (!targetId || !/^\d+$/.test(targetId)) return;
-        api('/api/chat/messages/' + m.id + '/forward', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ targetConversationId: Number(targetId) })
+        var current = messageElements[m.id] || {};
+        if (current.failed) { alert('This message cannot be decrypted, so it cannot be forwarded.'); return; }
+        // Messages saved before encryption have no decrypted body; their text is encrypted now.
+        var plain = current.plain !== undefined ? current.plain : d.querySelector('.message-content').textContent;
+        encryptText(targetId, plain).then(function (content) {
+          return api('/api/chat/messages/' + m.id + '/forward', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ targetConversationId: Number(targetId), content: content })
+          });
         }).then(function (forwarded) {
           log('Forwarded message #' + m.id + ' to conversation #' + targetId);
-          if (Number(targetId) === Number(subscribedConv)) addMsg(forwarded);
-        }).catch(function (e) { log('Forward failed: ' + e.message); });
+          if (Number(targetId) === Number(subscribedConv)) return decryptAll(targetId, [forwarded]).then(function (list) { addMsg(list[0]); });
+        }).catch(function (e) { log('Forward failed: ' + e.message); alert('Forward failed: ' + e.message); });
       };
       actions.appendChild(forwardButton);
 
@@ -806,6 +931,18 @@ button:disabled { opacity:.45; cursor:not-allowed; }
   // =====================================
   // EDIT / DELETE EVENTS
   // =====================================
+
+  function receiveChange(event) {
+    inOrder(function () {
+      if (!event || !event.message) { handleMessageChange(event); return; }
+      return decryptAll(event.conversationId, [event.message]).then(function (list) {
+        event.message = list[0];
+        var entry = messageElements[event.messageId];
+        if (entry) { entry.plain = list[0].plain; entry.file = list[0].file; entry.failed = list[0].failed; }
+        handleMessageChange(event);
+      });
+    });
+  }
 
   function handleMessageChange(event) {
 
@@ -888,6 +1025,113 @@ button:disabled { opacity:.45; cursor:not-allowed; }
   // =====================================
   // API
   // =====================================
+
+  var e2ee = null;
+  var e2eeReady = Promise.reject(new Error('Log in first'));
+  e2eeReady.catch(function () {});
+  var inbox = Promise.resolve();
+
+  // Incoming events are decrypted one at a time so they keep their order.
+  function inOrder(work) {
+    inbox = inbox.then(work).catch(function (e) { log('Message handling failed: ' + e.message); });
+  }
+
+  function decryptAll(convId, list) {
+    return e2eeReady.then(function () {
+      return Promise.all(list.map(function (m) { return e2ee.message(Number(convId), m); }));
+    });
+  }
+
+  function encryptText(convId, text) {
+    return e2eeReady.then(function () { return e2ee.encrypt(Number(convId), text); });
+  }
+
+  // The server cannot search ciphertext, so decrypt and filter here.
+  function localSearch(convId, q, from, to) {
+    var found = [];
+    function page(n) {
+      return api('/api/chat/conversations/' + convId + '/messages/page?page=' + n + '&size=30').then(function (result) {
+        return decryptAll(convId, result.content).then(function (list) {
+          list.forEach(function (m) {
+            var sent = String(m.sentAt).slice(0, 16);
+            if (!m.failed && !m.deletedForEveryone && !m.expired && (m.content || '').toLowerCase().indexOf(q.toLowerCase()) >= 0
+                && (!from || sent >= from) && (!to || sent <= to)) found.push(m);
+          });
+          return result.hasNext ? page(n + 1) : { content: found, totalElements: found.length };
+        });
+      });
+    }
+    return page(0);
+  }
+
+  // =====================================
+  // PROFILE
+  // =====================================
+
+  // The picture needs the login token, so fetch it and show it as a blob URL.
+  function showAvatar(img, userId) {
+    return fetch($('base').value.replace(/\/$/, '') + '/api/profile/users/' + userId + '/avatar',
+      { headers: { 'Authorization': 'Bearer ' + token }, cache: 'no-store' })
+      .then(function (r) {
+        if (r.status === 404) return null;
+        if (!r.ok) throw new Error('Picture not available (HTTP ' + r.status + ')');
+        return r.blob();
+      })
+      .then(function (blob) {
+        if (img.src) URL.revokeObjectURL(img.src);
+        if (blob) img.src = URL.createObjectURL(blob); else img.removeAttribute('src');
+        img.style.display = blob ? 'block' : 'none';
+        return !!blob;
+      });
+  }
+
+  function profileMessage(text) { $('profileStatus').textContent = text; }
+  function profileFail(e) { profileMessage(e.message); }
+
+  function loadProfile() {
+    $('profileBox').style.display = 'block';
+    $('peerAvatar').style.display = 'none';
+    profileMessage('');
+    api('/api/profile/me').then(function (p) {
+      $('profileName').value = p.name || '';
+      $('profileAbout').value = p.about || '';
+      return showAvatar($('avatarPreview'), p.id);
+    }).catch(profileFail);
+  }
+
+  $('avatarUploadBtn').onclick = function () {
+    var file = $('avatarFile').files[0];
+    if (!file) { profileMessage('Choose a picture first.'); return; }
+    if (file.size > 5 * 1024 * 1024) { profileMessage('Picture must be 5 MB or less.'); return; }
+    var form = new FormData();
+    form.append('file', file);
+    api('/api/profile/me/avatar', { method: 'POST', body: form }).then(function (p) {
+      $('avatarFile').value = '';
+      profileMessage('Picture updated.');
+      return showAvatar($('avatarPreview'), p.id);
+    }).catch(profileFail);
+  };
+
+  $('avatarRemoveBtn').onclick = function () {
+    api('/api/profile/me/avatar', { method: 'DELETE' }).then(function () {
+      profileMessage('Picture removed.');
+      return showAvatar($('avatarPreview'), me.userId);
+    }).catch(profileFail);
+  };
+
+  $('profileSaveBtn').onclick = function () {
+    api('/api/profile/me', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: $('profileName').value, about: $('profileAbout').value })
+    }).then(function () { profileMessage('Profile saved.'); }).catch(profileFail);
+  };
+
+  $('peerProfileBtn').onclick = function () {
+    var c = conversationData[$('convSelect').value];
+    if (!c) { profileMessage('Select a conversation first.'); return; }
+    showAvatar($('peerAvatar'), c.otherUserId).then(function (has) {
+      profileMessage(has ? '' : 'The other user has no picture.');
+    }).catch(profileFail);
+  };
 
   function api(path, options) {
 
@@ -991,14 +1235,20 @@ button:disabled { opacity:.45; cursor:not-allowed; }
         'convSelect',
         'searchBtn',
         'clearSearchBtn',
-        'createGroupBtn',
         'archivedBtn',
         'blockUserBtn','unblockUserBtn','blockedListBtn','onlineVisibility','lastSeenVisibility','savePrivacyBtn','enableNotificationsBtn','messageNotifications','browserNotifications','soundEnabled','saveNotificationPreferencesBtn',
-        'saveDisappearingBtn','showPinnedBtn','scheduleBtn','scheduledListBtn','cancelScheduledBtn','unpinBtn','restoreConversationBtn','renameGroupBtn'
+        'saveDisappearingBtn','showPinnedBtn','scheduleBtn','scheduledListBtn','cancelScheduledBtn','unpinBtn','restoreConversationBtn'
       ].forEach(function (id) {
         $(id).disabled = false;
       });
 
+      e2eeReady = Promise.resolve().then(function () {
+        e2ee = window.ConnectlyE2EE(api, data.userId);
+        return e2ee.init();
+      }).then(function (fingerprint) { log('Encryption ready. Your key fingerprint: ' + fingerprint); });
+      e2eeReady.catch(function (e) { log('Encryption setup failed: ' + e.message); addSys('Encryption setup failed: ' + e.message, true); });
+
+      loadProfile();
       loadConversations();
       api('/api/notifications/preferences').then(function (p) { notificationPreferences = p; $('messageNotifications').value = String(p.messageNotifications); $('browserNotifications').value = String(p.browserNotifications); $('soundEnabled').value = String(p.soundEnabled); }).catch(function (e) { log('Notification preferences unavailable: ' + e.message); });
       api('/api/privacy/settings').then(function (p) { $('onlineVisibility').value = p.onlineVisibility; $('lastSeenVisibility').value = p.lastSeenVisibility; }).catch(function (e) { log('Privacy settings unavailable: ' + e.message); });
@@ -1034,7 +1284,7 @@ button:disabled { opacity:.45; cursor:not-allowed; }
 
         o.value = c.id;
         o.textContent =
-          '#' + c.id + ' ' + (c.type === 'GROUP' ? '[GROUP] ' : '') + c.otherUserName +
+          '#' + c.id + ' ' + c.otherUserName +
           (c.otherUserId ? ' (userId ' + c.otherUserId + ')' : ' (' + c.memberCount + ' members)');
 
         sel.appendChild(o);
@@ -1112,37 +1362,8 @@ button:disabled { opacity:.45; cursor:not-allowed; }
     }).catch(function (e) { log('Delete conversation failed: ' + e.message); });
   };
 
-  $('addGroupMemberBtn').onclick = function () {
-    var id = selectedConversationId(), userId = Number($('groupManageUserId').value);
-    if (!id || !userId) return;
-    api('/api/chat/groups/' + id + '/members', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: userId }) })
-      .then(function (m) { log('Added group member: ' + m.name); }).catch(function (e) { log('Add member failed: ' + e.message); });
-  };
-  $('removeGroupMemberBtn').onclick = function () {
-    var id = selectedConversationId(), userId = Number($('groupManageUserId').value);
-    if (!id || !userId) return;
-    api('/api/chat/groups/' + id + '/members/' + userId, { method: 'DELETE' })
-      .then(function () { log('Removed group member #' + userId); }).catch(function (e) { log('Remove member failed: ' + e.message); });
-  };
-  $('listGroupMembersBtn').onclick = function () {
-    var id = selectedConversationId(); if (!id) return;
-    api('/api/chat/groups/' + id + '/members').then(function (members) { log('GROUP MEMBERS: ' + JSON.stringify(members)); })
-      .catch(function (e) { log('List members failed: ' + e.message); });
-  };
 
-  $('updateGroupRoleBtn').onclick = function () {
-    var id = selectedConversationId(), userId = Number($('groupManageUserId').value);
-    if (!id || !userId) return;
-    api('/api/chat/groups/' + id + '/members/' + userId + '/role', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role: $('groupMemberRole').value }) })
-      .then(function (member) { log('Updated role: ' + JSON.stringify(member)); }).catch(function (e) { log('Role update failed: ' + e.message); });
-  };
 
-  $('renameGroupBtn').onclick = function () {
-    var id = selectedConversationId(), name = prompt('New group name:');
-    if (!id || !name) return;
-    api('/api/chat/groups/' + id + '/name', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name }) })
-      .then(function () { log('Group renamed'); loadConversations(id); }).catch(function (e) { log('Rename group failed: ' + e.message); });
-  };
   $('unpinBtn').onclick = function () {
     var id = Number($('unpinMessageId').value); if (!id) return;
     api('/api/chat/messages/' + id + '/pin', { method: 'DELETE' }).then(function () { log('Unpinned message #' + id); })
@@ -1173,53 +1394,13 @@ button:disabled { opacity:.45; cursor:not-allowed; }
   $('scheduleBtn').onclick = function () {
     var id = selectedConversationId(), text = $('scheduleText').value.trim(), when = $('scheduleAt').value;
     if (!id || !text || !when) { alert('Select a conversation, message and schedule time.'); return; }
-    api('/api/chat/scheduled-messages', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ conversationId: id, content: text, scheduledAt: when })
+    encryptText(id, text).then(function (content) {
+      return api('/api/chat/scheduled-messages', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ conversationId: id, content: content, scheduledAt: when })
+      });
     }).then(function (item) { log('Scheduled message #' + item.id + ' for ' + item.scheduledAt); $('scheduleText').value = ''; })
       .catch(function (e) { log('Schedule failed: ' + e.message); });
   };
-  $('scheduledListBtn').onclick = function () {
-    api('/api/chat/scheduled-messages').then(function (items) { log('SCHEDULED MESSAGES: ' + JSON.stringify(items)); })
-      .catch(function (e) { log('Scheduled messages failed: ' + e.message); });
-  };
-
-  $('blockUserBtn').onclick = function () {
-    var userId = Number($('otherUserId').value); if (!userId) return;
-    api('/api/privacy/blocks/' + userId, { method: 'POST' }).then(function () { log('Blocked user #' + userId); })
-      .catch(function (e) { log('Block failed: ' + e.message); });
-  };
-  $('unblockUserBtn').onclick = function () {
-    var userId = Number($('otherUserId').value); if (!userId) return;
-    api('/api/privacy/blocks/' + userId, { method: 'DELETE' }).then(function () { log('Unblocked user #' + userId); })
-      .catch(function (e) { log('Unblock failed: ' + e.message); });
-  };
-  $('blockedListBtn').onclick = function () {
-    api('/api/privacy/blocks').then(function (list) { log('BLOCKED USERS: ' + JSON.stringify(list)); })
-      .catch(function (e) { log('Blocked users failed: ' + e.message); });
-  };
-  $('savePrivacyBtn').onclick = function () {
-    api('/api/privacy/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ onlineVisibility: $('onlineVisibility').value, lastSeenVisibility: $('lastSeenVisibility').value })
-    }).then(function (p) { log('Privacy settings saved: ' + JSON.stringify(p)); })
-      .catch(function (e) { log('Privacy update failed: ' + e.message); });
-  };
-  $('saveNotificationPreferencesBtn').onclick = function () {
-    api('/api/notifications/preferences', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messageNotifications: $('messageNotifications').value === 'true', browserNotifications: $('browserNotifications').value === 'true', soundEnabled: $('soundEnabled').value === 'true' })
-    }).then(function (p) { notificationPreferences = p; log('Notification preferences saved'); })
-      .catch(function (e) { log('Notification preferences update failed: ' + e.message); });
-  };
-
-  $('enableNotificationsBtn').onclick = function () {
-    if (!('Notification' in window)) { alert('Browser notifications are not supported.'); return; }
-    Notification.requestPermission().then(function (permission) {
-      if (permission !== 'granted') { log('Browser notification permission was not granted.'); return; }
-      api('/api/notifications/preferences', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ browserNotifications: true, messageNotifications: true })
-      }).then(function (p) { notificationPreferences = p; log('Browser notifications enabled.'); });
-    });
-  };
-
   $('createBtn').onclick = function () {
 
     var id = $('otherUserId').value;
@@ -1240,20 +1421,6 @@ button:disabled { opacity:.45; cursor:not-allowed; }
     });
   };
 
-  $('createGroupBtn').onclick = function () {
-    var name = $('groupName').value.trim();
-    var raw = $('groupMemberIds').value.trim();
-    var memberIds = raw ? raw.split(',').map(function (v) { return Number(v.trim()); }).filter(function (v) { return Number.isFinite(v) && v > 0; }) : [];
-    if (!name) { alert('Enter a group name.'); return; }
-    api('/api/chat/groups', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: name, memberIds: memberIds })
-    }).then(function (group) {
-      log('Created group conversation #' + group.id);
-      $('groupName').value = '';
-      $('groupMemberIds').value = '';
-      return loadConversations(group.id);
-    }).catch(function (e) { log('Group creation failed: ' + e.message); });
-  };
 
   // =====================================
   // DELIVERY ACKNOWLEDGEMENT
@@ -1286,6 +1453,10 @@ button:disabled { opacity:.45; cursor:not-allowed; }
 
     return api('/api/chat/conversations/' + convId + '/messages/page?page=0&size=30')
       .then(function (result) {
+        return decryptAll(convId, result.content).then(function (list) { result.content = list; return result; });
+      })
+      .then(function (result) {
+        if (String(convId) !== String(subscribedConv)) return;
         result.content.slice().reverse().forEach(function (m) {
           addMsg(m);
           if (stomp && stomp.connected && me && Number(m.senderId) !== Number(me.userId) && m.status === 'SENT') {
@@ -1305,6 +1476,9 @@ button:disabled { opacity:.45; cursor:not-allowed; }
     var nextPage = currentHistoryPage + 1;
     api('/api/chat/conversations/' + subscribedConv + '/messages/page?page=' + nextPage + '&size=30')
       .then(function (result) {
+        return decryptAll(subscribedConv, result.content).then(function (list) { result.content = list; return result; });
+      })
+      .then(function (result) {
         result.content.forEach(function (m) { addMsg(m, true); });
         currentHistoryPage = result.page;
         hasOlderMessages = result.hasNext;
@@ -1318,10 +1492,7 @@ button:disabled { opacity:.45; cursor:not-allowed; }
     if (!subscribedConv) return;
     var q = $('searchQuery').value.trim();
     if (!q) { alert('Enter a search keyword.'); return; }
-    var searchUrl = '/api/chat/conversations/' + subscribedConv + '/messages/search?q=' + encodeURIComponent(q) + '&page=0&size=50';
-    if ($('searchFrom').value) searchUrl += '&from=' + encodeURIComponent($('searchFrom').value + ':00');
-    if ($('searchTo').value) searchUrl += '&to=' + encodeURIComponent($('searchTo').value + ':59');
-    api(searchUrl)
+    localSearch(subscribedConv, q, $('searchFrom').value, $('searchTo').value)
       .then(function (result) {
         $('chat').innerHTML = '';
         messageElements = {};
@@ -1479,7 +1650,7 @@ button:disabled { opacity:.45; cursor:not-allowed; }
           return;
         }
 
-        // Group typing event is broadcast on the conversation topic.
+        // Typing event received on the conversation topic.
         if (incoming.conversationId && incoming.senderName && typeof incoming.typing === 'boolean') {
           handleTypingEvent(incoming);
           return;
@@ -1487,20 +1658,19 @@ button:disabled { opacity:.45; cursor:not-allowed; }
 
         // Edit / Delete event
         if (incoming.action) {
-          handleMessageChange(incoming);
+          receiveChange(incoming);
           return;
         }
 
         // Normal message
-        if (me && Number(incoming.senderId) !== Number(me.userId)) notifyIncomingMessage(incoming);
-        addMsg(incoming);
-
-        if (
-          me &&
-          Number(incoming.senderId) !== Number(me.userId)
-        ) {
-          sendDeliveredAcknowledgement(incoming.id);
-        }
+        inOrder(function () {
+          return decryptAll(convId, [incoming]).then(function (list) {
+            if (String(convId) !== String(subscribedConv)) return;
+            if (me && Number(incoming.senderId) !== Number(me.userId)) notifyIncomingMessage(list[0]);
+            addMsg(list[0]);
+            if (me && Number(incoming.senderId) !== Number(me.userId)) sendDeliveredAcknowledgement(incoming.id);
+          });
+        });
       }
     );
 
@@ -1529,7 +1699,7 @@ button:disabled { opacity:.45; cursor:not-allowed; }
     $('searchBtn').disabled = !on;
     $('clearSearchBtn').disabled = !on;
     $('loadOlderBtn').disabled = !on || !hasOlderMessages;
-    ['archiveBtn','pinBtn','muteBtn','clearChatBtn','deleteConversationBtn','addGroupMemberBtn','removeGroupMemberBtn','listGroupMembersBtn','groupMemberRole','updateGroupRoleBtn'].forEach(function (id) { $(id).disabled = !on; });
+    ['archiveBtn','pinBtn','muteBtn','clearChatBtn','deleteConversationBtn'].forEach(function (id) { $(id).disabled = !on; });
   }
 
   $('connectBtn').onclick = function () {
@@ -1611,7 +1781,15 @@ button:disabled { opacity:.45; cursor:not-allowed; }
           function (frame) {
             var event = JSON.parse(frame.body);
             log('PRIVATE MESSAGE ACTION ' + frame.body);
-            handleMessageChange(event);
+            receiveChange(event);
+          }
+        );
+
+        stomp.subscribe(
+          '/user/queue/key-changes',
+          function (frame) {
+            var event = JSON.parse(frame.body);
+            addSys('Security notice: userId ' + event.userId + ' has a new encryption key.', true);
           }
         );
 
@@ -1771,38 +1949,55 @@ button:disabled { opacity:.45; cursor:not-allowed; }
 
     stopTyping();
 
-    var payload = {
-      conversationId: Number(subscribedConv),
-      content: messageText,
-      replyToMessageId: replyToMessageId
-    };
-
-    stomp.publish({
-      destination: '/app/chat.send',
-      body: JSON.stringify(payload)
-    });
-
-    log('SENT ' + JSON.stringify(payload));
+    var convId = Number(subscribedConv);
+    var replyId = replyToMessageId;
 
     $('text').value = '';
     replyToMessageId = null;
     $('replyStatus').textContent = '';
+
+    inSendOrder(function () {
+      return encryptText(convId, messageText).then(function (content) {
+        var payload = { conversationId: convId, content: content, replyToMessageId: replyId };
+        if (!stomp || !stomp.connected) throw new Error('WebSocket is not connected');
+        stomp.publish({ destination: '/app/chat.send', body: JSON.stringify(payload) });
+        log('SENT ' + JSON.stringify(payload));
+      });
+    }).catch(function (e) {
+      // Give the text back so nothing is lost.
+      if (!$('text').value) $('text').value = messageText;
+      log('Send failed: ' + e.message);
+      addSys('Not sent: ' + e.message, true);
+    });
+  }
+
+  var outbox = Promise.resolve();
+  function inSendOrder(work) {
+    var result = outbox.then(work);
+    outbox = result.catch(function () {});
+    return result;
   }
 
   $('sendBtn').onclick = send;
 
   function uploadAttachmentFile(file, type, caption) {
     if (!file || !subscribedConv) { alert('Choose a file and open a conversation.'); return Promise.reject(new Error('File or conversation missing')); }
-    var form = new FormData();
-    form.append('file', file);
-    form.append('type', type);
-    form.append('caption', caption || '');
-    return api('/api/chat/conversations/' + subscribedConv + '/attachments', {
-      method: 'POST', body: form
+    var convId = Number(subscribedConv);
+    return e2eeReady.then(function () { return e2ee.encryptFile(file, caption); }).then(function (sealed) {
+      return encryptText(convId, sealed.plain).then(function (content) {
+        var form = new FormData();
+        form.append('file', sealed.blob, 'encrypted.bin');
+        form.append('type', type);
+        form.append('caption', content);
+        form.append('encrypted', 'true');
+        return api('/api/chat/conversations/' + convId + '/attachments', { method: 'POST', body: form });
+      });
     }).then(function (message) {
-      addMsg(message);
-      log('Uploaded attachment: ' + file.name);
-      return message;
+      return decryptAll(convId, [message]).then(function (list) {
+        if (Number(subscribedConv) === convId) addMsg(list[0]);
+        log('Uploaded encrypted attachment: ' + file.name);
+        return list[0];
+      });
     });
   }
 

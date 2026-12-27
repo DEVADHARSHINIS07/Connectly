@@ -60,6 +60,17 @@ public class FileStorageService {
         return new StoredFile(key, original, contentType, file.getSize());
     }
 
+    /** Stores client-encrypted bytes. Content cannot be inspected, so it is always an opaque blob. */
+    public StoredFile storeEncrypted(MultipartFile file) {
+        if (file == null || file.isEmpty()) throw new IllegalArgumentException("Please choose a file");
+        if (file.getSize() > maxBytes) throw new IllegalArgumentException("File exceeds the maximum upload size");
+        String key = UUID.randomUUID().toString().replace("-", "") + ".bin";
+        try (var input = file.getInputStream()) {
+            Files.copy(input, resolve(key), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException ex) { throw new IllegalStateException("Unable to store uploaded file", ex); }
+        return new StoredFile(key, "encrypted.bin", "application/octet-stream", file.getSize());
+    }
+
     public Path resolve(String storageKey) {
         Path path = root.resolve(storageKey).normalize();
         if (!path.startsWith(root) || storageKey.contains("/") || storageKey.contains("\\")) {

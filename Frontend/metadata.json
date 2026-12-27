@@ -1,0 +1,6 @@
+{
+  "name": "Connectly",
+  "description": "Real-time cross-platform messaging for Web, iOS, and Android with live presence, stories, and security controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

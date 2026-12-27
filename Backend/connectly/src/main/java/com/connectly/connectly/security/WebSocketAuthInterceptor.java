@@ -62,13 +62,24 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
             authenticate(accessor);
 
         } else if (StompCommand.SUBSCRIBE.equals(command)) {
+            requireLiveSession(accessor);
             authorizeSubscription(accessor);
 
         } else if (StompCommand.SEND.equals(command)) {
+            requireLiveSession(accessor);
             authorizeSend(accessor);
         }
 
         return message;
+    }
+
+    // Logout, password reset and account deletion also stop already-open sockets from sending.
+    private void requireLiveSession(StompHeaderAccessor accessor) {
+        Object id = accessor.getSessionAttributes() == null ? null : accessor.getSessionAttributes().get("sessionId");
+        if (accessor.getUser() == null || !(id instanceof Long sessionId)
+                || !deviceSecurityService.isSessionAuthorized(sessionId, accessor.getUser().getName())) {
+            throw new MessagingException("Session is no longer valid");
+        }
     }
 
     // =====================================
@@ -125,6 +136,7 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
                 );
 
         accessor.setUser(authentication);
+        if (accessor.getSessionAttributes() != null) accessor.getSessionAttributes().put("sessionId", sessionId);
     }
 
     // =====================================
@@ -152,7 +164,8 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
                 || "/app/chat.edit".equals(destination)
                 || "/app/chat.deleteForMe".equals(destination)
                 || "/app/chat.deleteForEveryone".equals(destination)
-                || "/app/chat.react".equals(destination)) {
+                || "/app/chat.react".equals(destination)
+                || "/app/call.signal".equals(destination)) {
 
             return;
         }
