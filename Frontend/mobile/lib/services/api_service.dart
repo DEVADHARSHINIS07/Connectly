@@ -66,11 +66,23 @@ class ApiService {
   Future<Map<String, dynamic>> googleLogin(String idToken) async =>
       _map(await _request('POST', '/api/auth/google', body: {'idToken': idToken}));
 
-  Future<String> register({required String displayName, required String username,
-      required String email, required String password}) async {
-    final result = await _request('POST', '/api/auth/register', body: {
-      'name': displayName.trim(), 'email': email.trim().toLowerCase(), 'password': password,
-    });
+  /// Register with the backend contract: name, email, password.
+  /// [username] is optional and only sent when non-empty (Connect ID is server-generated).
+  Future<String> register({
+    required String displayName,
+    required String email,
+    required String password,
+    String? username,
+  }) async {
+    final body = <String, dynamic>{
+      'name': displayName.trim(),
+      'email': email.trim().toLowerCase(),
+      'password': password,
+    };
+    if (username != null && username.trim().isNotEmpty) {
+      body['username'] = username.trim();
+    }
+    final result = await _request('POST', '/api/auth/register', body: body);
     return result?.toString() ?? 'Registration successful. Verify your email.';
   }
 

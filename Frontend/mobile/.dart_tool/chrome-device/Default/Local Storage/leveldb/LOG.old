@@ -1,14 +1,2 @@
-2026/12/27-19:50:02.502 a38 Recovering log #15
-2026/12/27-19:50:02.514 a38 Delete type=0 #3
-2026/12/27-19:50:02.514 a38 Delete type=2 #5
-2026/12/27-19:50:02.514 a38 Delete type=0 #6
-2026/12/27-19:50:02.514 a38 Delete type=2 #8
-2026/12/27-19:50:02.514 a38 Delete type=0 #9
-2026/12/27-19:50:02.514 a38 Delete type=2 #11
-2026/12/27-19:50:02.514 a38 Delete type=0 #12
-2026/12/27-19:50:02.514 a38 Delete type=0 #15
-2026/12/27-19:50:02.514 a38 Delete type=3 #2
-2026/12/27-19:50:02.514 a38 Delete type=3 #4
-2026/12/27-19:50:02.514 a38 Delete type=3 #7
-2026/12/27-19:50:02.514 a38 Delete type=3 #10
-2026/12/27-19:50:02.514 a38 Delete type=3 #13
+2026/12/28-22:35:38.011 2b6c Creating DB C:\Users\ddsak\AppData\Local\Temp\flutter_tools.766476ce\flutter_tools_chrome_device.e6083e62\Default\Local Storage\leveldb since it was missing.
+2026/12/28-22:35:38.032 2b6c Delete type=3 #1

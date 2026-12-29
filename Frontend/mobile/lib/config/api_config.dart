@@ -1,25 +1,11 @@
-import 'package:flutter/foundation.dart';
+import 'app_config.dart';
 
+/// Thin compatibility layer. Prefer [AppConfig] for new code.
+/// Kept so legacy [AuthService] and older imports continue to compile.
 class ApiConfig {
-  static String get baseUrl {
-    if (kIsWeb) {
-      return 'http://localhost:8080';
-    }
+  ApiConfig._();
 
-    switch (defaultTargetPlatform) {
-      case TargetPlatform.android:
-        return 'http://10.0.2.2:8080';
-
-      case TargetPlatform.iOS:
-        return 'http://localhost:8080';
-
-      case TargetPlatform.windows:
-        return 'http://localhost:8080';
-
-      default:
-        return 'http://localhost:8080';
-    }
-  }
+  static String get baseUrl => AppConfig.apiBaseUrl;
 
   static const String loginEndpoint = '/api/auth/login';
 

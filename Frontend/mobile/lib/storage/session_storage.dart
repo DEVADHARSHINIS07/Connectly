@@ -12,8 +12,6 @@ class SessionStorage {
     iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
   );
 
-  static const String _deviceIdKey = 'connectly_device_id';
-
   Future<void> saveToken(String token) async {
     await _storage.write(key: AppConfig.sessionTokenKey, value: token);
   }
@@ -26,8 +24,9 @@ class SessionStorage {
     await _storage.delete(key: AppConfig.sessionTokenKey);
   }
 
+  /// Stable per-install device id (sent as X-Device-Id). Survives logout.
   Future<String> getOrCreateDeviceId() async {
-    final existingId = await _storage.read(key: _deviceIdKey);
+    final existingId = await _storage.read(key: AppConfig.deviceIdKey);
 
     if (existingId != null && existingId.isNotEmpty) {
       return existingId;
@@ -39,7 +38,7 @@ class SessionStorage {
       (_) => random.nextInt(256),
     ).map((value) => value.toRadixString(16).padLeft(2, '0')).join();
 
-    await _storage.write(key: _deviceIdKey, value: deviceId);
+    await _storage.write(key: AppConfig.deviceIdKey, value: deviceId);
     return deviceId;
   }
 

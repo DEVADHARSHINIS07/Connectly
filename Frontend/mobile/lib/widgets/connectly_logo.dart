@@ -13,6 +13,9 @@ class ConnectlyLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryText = isDark ? Colors.white : ConnectlyTheme.textPrimaryLight;
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -25,14 +28,15 @@ class ConnectlyLogo extends StatelessWidget {
         if (showWordmark) ...[
           const SizedBox(height: 12),
           RichText(
-            text: const TextSpan(
+            text: TextSpan(
               style: TextStyle(
                 fontSize: 36,
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.6,
+                color: primaryText,
               ),
-              children: [
-                TextSpan(text: 'Connect', style: TextStyle(color: Colors.white)),
+              children: const [
+                TextSpan(text: 'Connect'),
                 TextSpan(
                   text: 'ly',
                   style: TextStyle(color: ConnectlyTheme.wordmarkViolet),

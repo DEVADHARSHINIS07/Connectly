@@ -15,6 +15,7 @@ class AvatarBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final initials = name
         .trim()
         .split(RegExp(r'\s+'))
@@ -23,16 +24,17 @@ class AvatarBadge extends StatelessWidget {
         .join();
 
     return Stack(
+      clipBehavior: Clip.none,
       children: [
         CircleAvatar(
           radius: radius,
-          backgroundColor: ConnectlyTheme.brandBlue.withOpacity(0.18),
+          backgroundColor: cs.primary.withValues(alpha: 0.15),
           child: Text(
             initials.isEmpty ? '?' : initials,
             style: TextStyle(
               fontWeight: FontWeight.w700,
               fontSize: radius * 0.62,
-              color: ConnectlyTheme.brandCyan,
+              color: cs.primary,
             ),
           ),
         ),
