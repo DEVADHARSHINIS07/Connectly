@@ -1,4 +1,3 @@
-
 package com.connectly.connectly.config;
 
 import com.connectly.connectly.service.PresenceService;
@@ -12,18 +11,14 @@ import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 @Component
 public class WebSocketPresenceEventListener {
 
-    private final PresenceService presenceService;
+    private final PresenceService presence;
 
-    public WebSocketPresenceEventListener(
-            PresenceService presenceService
-    ) {
-        this.presenceService = presenceService;
+    public WebSocketPresenceEventListener(PresenceService presence) {
+        this.presence = presence;
     }
 
-    // Called after a STOMP connection is established
     @EventListener
     public void handleSessionConnected(SessionConnectedEvent event) {
-
         StompHeaderAccessor accessor =
                 StompHeaderAccessor.wrap(event.getMessage());
 
@@ -33,21 +28,18 @@ public class WebSocketPresenceEventListener {
             return;
         }
 
-        String email = event.getUser().getName();
-
-        presenceService.userConnected(email, sessionId);
+        presence.userConnected(
+                event.getUser().getName(),
+                sessionId
+        );
     }
 
-    // Called when the WebSocket session disconnects
     @EventListener
     public void handleSessionDisconnect(SessionDisconnectEvent event) {
-
         String sessionId = event.getSessionId();
 
-        if (sessionId == null) {
-            return;
+        if (sessionId != null) {
+            presence.userDisconnected(sessionId);
         }
-
-        presenceService.userDisconnected(sessionId);
     }
 }

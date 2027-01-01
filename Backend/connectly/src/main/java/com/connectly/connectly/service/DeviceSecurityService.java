@@ -1,9 +1,9 @@
-
 package com.connectly.connectly.service;
 
 import com.connectly.connectly.entity.DeviceSession;
 import com.connectly.connectly.entity.User;
 import com.connectly.connectly.repository.DeviceSessionRepository;
+import com.connectly.connectly.repository.UserRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,113 +14,108 @@ import java.util.List;
 @Service
 public class DeviceSecurityService {
 
-    private final DeviceSessionRepository deviceSessionRepository;
+    private final DeviceSessionRepository sessions;
+    private final UserRepository users;
 
     public DeviceSecurityService(
-            DeviceSessionRepository deviceSessionRepository) {
-
-        this.deviceSessionRepository = deviceSessionRepository;
+            DeviceSessionRepository sessions,
+            UserRepository users
+    ) {
+        this.sessions = sessions;
+        this.users = users;
     }
 
-    // Register first device or validate existing device
+    /**
+     * Every successful login creates a fresh session ID.
+     *
+     * Previous sessions are revoked. A new JWT receives the new session ID.
+     * Old JWTs cannot become valid again because their session rows are deleted.
+     */
     @Transactional
     public DeviceSession registerOrValidateDevice(
-            User user,
+            User suppliedUser,
             String deviceId,
             String deviceName,
-            String deviceType) {
+            String deviceType
+    ) {
+        if (suppliedUser == null || suppliedUser.getId() == null) {
+            throw new IllegalArgumentException("Invalid user");
+        }
 
         if (deviceId == null || deviceId.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Device ID is required"
-            );
+            throw new IllegalArgumentException("Device ID is required");
         }
 
-        DeviceSession existingDevice =
-                deviceSessionRepository
-                        .findByDeviceId(deviceId)
-                        .orElse(null);
-
-        if (existingDevice != null) {
-
-            if (!existingDevice.getUser().getId()
-                    .equals(user.getId())) {
-
-                throw new IllegalStateException(
-                        "Device is registered to another account"
-                );
-            }
-
-            if (!existingDevice.isActive()) {
-                throw new IllegalStateException(
-                        "Device session has been revoked"
-                );
-            }
-
-            existingDevice.setLastLoginAt(
-                    LocalDateTime.now()
-            );
-
-            return deviceSessionRepository.save(existingDevice);
+        if (deviceId.length() > 150) {
+            throw new IllegalArgumentException("Invalid device ID");
         }
 
-        List<DeviceSession> activeDevices =
-                deviceSessionRepository
-                        .findByUserAndActiveTrue(user);
+        // Serialize logins for the same account.
+        User user = users.findByIdForUpdate(suppliedUser.getId())
+                .orElseThrow(() ->
+                        new IllegalArgumentException("User not found"));
 
-        if (!activeDevices.isEmpty()) {
-            throw new IllegalStateException(
-                    "Your account is already registered on another device"
-            );
-        }
+        // Revoke the existing session(s).
+        sessions.revokeAllActiveSessions(user.getId());
 
-        DeviceSession newDevice = new DeviceSession();
+        /*
+         * Device ID has a unique database constraint.
+         * Delete its old row so that this login receives a NEW session ID.
+         */
+        sessions.deleteByDeviceId(deviceId);
+        sessions.flush();
 
-        newDevice.setUser(user);
-        newDevice.setDeviceId(deviceId);
-        newDevice.setDeviceName(deviceName);
-        newDevice.setDeviceType(deviceType);
-        newDevice.setActive(true);
+        DeviceSession next = new DeviceSession();
+        next.setUser(user);
+        next.setDeviceId(deviceId);
+        next.setDeviceName(
+                deviceName == null || deviceName.isBlank()
+                        ? "Unknown device" : deviceName
+        );
+        next.setDeviceType(
+                deviceType == null || deviceType.isBlank()
+                        ? "Unknown" : deviceType
+        );
+        next.setActive(true);
+        next.setLastLoginAt(LocalDateTime.now());
 
-        return deviceSessionRepository.save(newDevice);
+        return sessions.saveAndFlush(next);
     }
 
-    // Check device authorization
     @Transactional(readOnly = true)
-    public boolean isDeviceAuthorized(
-            Long userId,
-            String deviceId) {
-
+    public boolean isDeviceAuthorized(Long userId, String deviceId) {
         if (userId == null || deviceId == null) {
             return false;
         }
 
-        return deviceSessionRepository
-                .findByDeviceIdAndActiveTrue(deviceId)
-                .map(session ->
-                        session.getUser().getId().equals(userId))
+        return sessions.findByDeviceIdAndActiveTrue(deviceId)
+                .map(s -> s.getUser().getId().equals(userId))
                 .orElse(false);
     }
 
-    // Get active devices
     @Transactional(readOnly = true)
-    public List<DeviceSession> getActiveDevices(User user) {
+    public boolean isSessionAuthorized(Long sessionId, String email) {
+        if (sessionId == null || email == null) {
+            return false;
+        }
 
-        return deviceSessionRepository
-                .findByUserAndActiveTrue(user);
+        return sessions.findByIdAndActiveTrue(sessionId)
+                .map(s -> s.getUser().getEmail()
+                        .equalsIgnoreCase(email))
+                .orElse(false);
     }
 
-    // Revoke device
+    @Transactional(readOnly = true)
+    public List<DeviceSession> getActiveDevices(User user) {
+        return sessions.findByUserAndActiveTrue(user);
+    }
+
     @Transactional
     public void revokeDevice(User user, String deviceId) {
-
-        DeviceSession device =
-                deviceSessionRepository
-                        .findByDeviceIdAndActiveTrue(deviceId)
-                        .orElseThrow(() ->
-                                new IllegalArgumentException(
-                                        "Active device not found"
-                                ));
+        DeviceSession device = sessions
+                .findByDeviceIdAndActiveTrue(deviceId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Active device not found"));
 
         if (!device.getUser().getId().equals(user.getId())) {
             throw new IllegalStateException(
@@ -130,24 +125,6 @@ public class DeviceSecurityService {
 
         device.setActive(false);
         device.setRevokedAt(LocalDateTime.now());
-
-        deviceSessionRepository.save(device);
+        sessions.save(device);
     }
-
-    @Transactional(readOnly = true)
-    public boolean isSessionAuthorized(
-            Long sessionId,
-            String email) {
-
-        if (sessionId == null || email == null) {
-            return false;
-        }
-
-        return deviceSessionRepository
-                .findByIdAndActiveTrue(sessionId)
-                .map(session ->
-                        session.getUser().getEmail().equalsIgnoreCase(email))
-                .orElse(false);
-    }
-
 }

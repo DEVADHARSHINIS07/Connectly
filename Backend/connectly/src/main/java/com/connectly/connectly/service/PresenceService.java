@@ -1,4 +1,3 @@
-
 package com.connectly.connectly.service;
 
 import com.connectly.connectly.dto.PresenceEvent;
@@ -6,6 +5,8 @@ import com.connectly.connectly.entity.ConversationMember;
 import com.connectly.connectly.entity.User;
 import com.connectly.connectly.repository.ConversationMemberRepository;
 import com.connectly.connectly.repository.UserRepository;
+
+import jakarta.annotation.PostConstruct;
 
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
@@ -20,64 +21,71 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class PresenceService {
 
-    private final UserRepository userRepository;
-    private final ConversationMemberRepository memberRepository;
-    private final SimpMessagingTemplate messagingTemplate;
-    private final PrivacyService privacyService;
+    private final UserRepository users;
+    private final ConversationMemberRepository members;
+    private final SimpMessagingTemplate messaging;
+    private final PrivacyService privacy;
 
-    // User email -> active WebSocket session IDs
     private final ConcurrentHashMap<String, Set<String>> userSessions =
             new ConcurrentHashMap<>();
 
-    // WebSocket session ID -> user email
     private final ConcurrentHashMap<String, String> sessionUsers =
             new ConcurrentHashMap<>();
 
     public PresenceService(
-            UserRepository userRepository,
-            ConversationMemberRepository memberRepository,
-            SimpMessagingTemplate messagingTemplate,
-            PrivacyService privacyService
+            UserRepository users,
+            ConversationMemberRepository members,
+            SimpMessagingTemplate messaging,
+            PrivacyService privacy
     ) {
-        this.userRepository = userRepository;
-        this.memberRepository = memberRepository;
-        this.messagingTemplate = messagingTemplate;
-        this.privacyService = privacyService;
+        this.users = users;
+        this.members = members;
+        this.messaging = messaging;
+        this.privacy = privacy;
+    }
+
+    /**
+     * The in-memory session map is empty after a restart.
+     * Therefore, old database online flags cannot be trusted.
+     */
+    @PostConstruct
+    @Transactional
+    public void resetStalePresence() {
+        users.resetAllOnlineStatuses();
     }
 
     @Transactional
-    public synchronized void userConnected(String email, String sessionId) {
-
+    public synchronized void userConnected(
+            String email,
+            String sessionId
+    ) {
         if (email == null || sessionId == null) {
             return;
         }
 
-        // Prevent duplicate session registration
         if (sessionUsers.containsKey(sessionId)) {
             return;
         }
 
-        User user = userRepository.findByEmail(email).orElse(null);
+        User user = users.findByEmail(email).orElse(null);
 
-        if (user == null) {
+        if (user == null || !user.isEnabled()) {
             return;
         }
 
-        Set<String> sessions = userSessions.computeIfAbsent(
-                email,
-                key -> new HashSet<>()
+        Set<String> active = userSessions.computeIfAbsent(
+                email.toLowerCase(),
+                ignored -> ConcurrentHashMap.newKeySet()
         );
 
-        boolean firstConnection = sessions.isEmpty();
+        boolean firstConnection = active.isEmpty();
 
-        sessions.add(sessionId);
-        sessionUsers.put(sessionId, email);
+        active.add(sessionId);
+        sessionUsers.put(sessionId, email.toLowerCase());
 
-        // Only broadcast when the user's first session connects
         if (firstConnection) {
-
             user.setOnline(true);
-            userRepository.save(user);
+            users.save(user);
 
             broadcastPresence(user, true, user.getLastSeen());
         }
@@ -85,7 +93,6 @@ public class PresenceService {
 
     @Transactional
     public synchronized void userDisconnected(String sessionId) {
-
         if (sessionId == null) {
             return;
         }
@@ -96,22 +103,21 @@ public class PresenceService {
             return;
         }
 
-        Set<String> sessions = userSessions.get(email);
+        Set<String> active = userSessions.get(email);
 
-        if (sessions == null) {
+        if (active == null) {
             return;
         }
 
-        sessions.remove(sessionId);
+        active.remove(sessionId);
 
-        // Another browser tab/device is still connected
-        if (!sessions.isEmpty()) {
+        if (!active.isEmpty()) {
             return;
         }
 
         userSessions.remove(email);
 
-        User user = userRepository.findByEmail(email).orElse(null);
+        User user = users.findByEmail(email).orElse(null);
 
         if (user == null) {
             return;
@@ -122,7 +128,7 @@ public class PresenceService {
         user.setOnline(false);
         user.setLastSeen(lastSeen);
 
-        userRepository.save(user);
+        users.save(user);
 
         broadcastPresence(user, false, lastSeen);
     }
@@ -132,23 +138,46 @@ public class PresenceService {
             boolean online,
             LocalDateTime lastSeen
     ) {
+        List<ConversationMember> memberships =
+                members.findByUser_Id(user.getId());
 
-        List<ConversationMember> memberships = memberRepository.findByUser_Id(user.getId());
         for (ConversationMember membership : memberships) {
-            Long conversationId = membership.getConversation().getId();
-            List<ConversationMember> viewers = memberRepository.findByConversation_Id(conversationId);
+            Long conversationId =
+                    membership.getConversation().getId();
+
+            List<ConversationMember> viewers =
+                    members.findByConversation_Id(conversationId);
+
             for (ConversationMember viewerMembership : viewers) {
                 User viewer = viewerMembership.getUser();
-                if (viewer.getId().equals(user.getId())) continue;
-                boolean blocked = privacyService.isBlocked(user.getId(), viewer.getId());
-                boolean showOnline = !blocked && privacyService.canSeeOnline(user.getId());
-                boolean showLastSeen = !blocked && privacyService.canSeeLastSeen(user.getId());
+
+                if (viewer.getId().equals(user.getId())) {
+                    continue;
+                }
+
+                boolean blocked =
+                        privacy.isBlocked(user.getId(), viewer.getId());
+
+                boolean showOnline =
+                        !blocked && privacy.canSeeOnline(user.getId());
+
+                boolean showLastSeen =
+                        !blocked && privacy.canSeeLastSeen(user.getId());
+
                 PresenceEvent event = new PresenceEvent(
-                        "PRESENCE", conversationId, user.getId(), user.getName(),
-                        showOnline && online, showLastSeen ? lastSeen : null);
-                // Presence is user-specific so a blocked viewer cannot learn status
-                // through a shared conversation topic.
-                messagingTemplate.convertAndSendToUser(viewer.getEmail(), "/queue/presence", event);
+                        "PRESENCE",
+                        conversationId,
+                        user.getId(),
+                        user.getName(),
+                        showOnline && online,
+                        showLastSeen ? lastSeen : null
+                );
+
+                messaging.convertAndSendToUser(
+                        viewer.getEmail(),
+                        "/queue/presence",
+                        event
+                );
             }
         }
     }
