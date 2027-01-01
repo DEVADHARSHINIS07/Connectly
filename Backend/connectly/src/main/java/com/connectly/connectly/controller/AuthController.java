@@ -22,6 +22,16 @@ public class AuthController {
         this.authService = authService;
     }
 
+    @GetMapping("/connect-id/availability/{connectId}")
+    public ResponseEntity<java.util.Map<String, Object>> checkConnectId(
+            @PathVariable String connectId) {
+        boolean available = authService.isConnectIdAvailable(connectId);
+        return ResponseEntity.ok(java.util.Map.of(
+                "connectId", connectId,
+                "available", available
+        ));
+    }
+
     // User Registration
     @PostMapping("/register")
     public ResponseEntity<String> register(
@@ -50,13 +60,6 @@ public class AuthController {
     }
 
     // User Login
-    @PostMapping("/google")
-    public ResponseEntity<AuthResponse> google(
-            @RequestBody java.util.Map<String, String> body,
-            @RequestHeader("X-Device-Id") String deviceId) {
-        return ResponseEntity.ok(authService.googleLogin(body.get("idToken"), deviceId));
-    }
-
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(
             @Valid @RequestBody LoginRequest request,
