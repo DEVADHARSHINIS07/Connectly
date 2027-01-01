@@ -1,21 +1,2 @@
-2026/12/27-19:50:02.463 24f4 Recovering log #14
-2026/12/27-19:50:02.464 24f4 Level-0 table #16: started
-2026/12/27-19:50:02.465 24f4 Level-0 table #16: 469 bytes OK
-2026/12/27-19:50:02.472 24f4 Delete type=0 #3
-2026/12/27-19:50:02.472 24f4 Delete type=0 #6
-2026/12/27-19:50:02.472 24f4 Delete type=0 #8
-2026/12/27-19:50:02.472 24f4 Delete type=0 #11
-2026/12/27-19:50:02.472 24f4 Delete type=0 #14
-2026/12/27-19:50:02.472 24f4 Delete type=3 #2
-2026/12/27-19:50:02.472 24f4 Delete type=3 #4
-2026/12/27-19:50:02.472 24f4 Delete type=3 #7
-2026/12/27-19:50:02.472 24f4 Delete type=3 #9
-2026/12/27-19:50:02.472 24f4 Delete type=3 #12
-2026/12/27-19:50:02.474 1cd8 Compacting 4@0 + 0@1 files
-2026/12/27-19:50:02.477 1cd8 Generated table #18@0: 4 keys, 207 bytes
-2026/12/27-19:50:02.477 1cd8 Compacted 4@0 + 0@1 files => 207 bytes
-2026/12/27-19:50:02.478 1cd8 compacted to: files[ 0 1 0 0 0 0 0 ]
-2026/12/27-19:50:02.479 1cd8 Delete type=2 #5
-2026/12/27-19:50:02.479 1cd8 Delete type=2 #10
-2026/12/27-19:50:02.479 1cd8 Delete type=2 #13
-2026/12/27-19:50:02.479 1cd8 Delete type=2 #16
+2027/01/01-19:50:48.218 3930 Creating DB C:\Users\ddsak\AppData\Local\Temp\flutter_tools.65deb742\flutter_tools_chrome_device.991faaca\Default\Service Worker\Database since it was missing.
+2027/01/01-19:50:48.234 3930 Delete type=3 #1
