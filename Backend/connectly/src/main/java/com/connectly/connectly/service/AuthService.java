@@ -45,10 +45,6 @@ public class AuthService {
     @Value("${app.otp.max-attempts:5}")
     private int maxAttempts;
 
-    // Google Client ID
-    @Value("${app.google.client-id:}")
-    private String googleClientId;
-
     public AuthService(
             UserRepository userRepository,
             OtpVerificationRepository otpRepository,
@@ -89,7 +85,14 @@ public class AuthService {
                 passwordEncoder.encode(request.password())
         );
 
-        user.setConnectId(generateConnectId());
+        String connectId = request.connectId().trim().toUpperCase();
+        if (!connectId.matches("^[A-Z0-9_]{4,20}$")) {
+            throw new IllegalArgumentException("Connect ID must be 4 to 20 characters (letters, numbers or underscore)");
+        }
+        if (userRepository.existsByConnectId(connectId)) {
+            throw new IllegalArgumentException("That Connect ID is already taken");
+        }
+        user.setConnectId(connectId);
         user.setEmailVerified(false);
         user.setEnabled(true);
 
@@ -103,6 +106,14 @@ public class AuthService {
     // =====================================
     // GENERATE UNIQUE CONNECT ID
     // =====================================
+
+    @Transactional(readOnly = true)
+    public boolean isConnectIdAvailable(String value) {
+        if (value == null) return false;
+        String connectId = value.trim().toUpperCase();
+        return connectId.matches("^[A-Z0-9_]{4,20}$")
+                && !userRepository.existsByConnectId(connectId);
+    }
 
     private String generateConnectId() {
 
@@ -245,123 +256,6 @@ public class AuthService {
         userRepository.save(user);
 
         return "Email verified successfully. You can now log in.";
-    }
-
-    // =====================================
-    // GOOGLE LOGIN
-    // =====================================
-
-    /**
-     * Signs in with a Google ID token after verifying
-     * its signature, audience and expiry.
-     */
-
-    @Transactional
-    public AuthResponse googleLogin(String idToken, String deviceId) {
-
-        com.google.api.client.googleapis.auth.oauth2.GoogleIdToken token;
-
-        try {
-
-            token = new com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier.Builder(
-                    new com.google.api.client.http.javanet.NetHttpTransport(),
-                    com.google.api.client.json.gson.GsonFactory.getDefaultInstance()
-            )
-                    .setAudience(java.util.List.of(googleClientId))
-                    .build()
-                    .verify(idToken);
-
-        } catch (Exception ex) {
-
-            throw new IllegalArgumentException(
-                    "Google sign-in could not be verified"
-            );
-        }
-
-        if (token == null ||
-                !Boolean.TRUE.equals(token.getPayload().getEmailVerified())) {
-
-            throw new IllegalArgumentException(
-                    "Google sign-in could not be verified"
-            );
-        }
-
-        var payload = token.getPayload();
-
-        String email = payload.getEmail()
-                .trim()
-                .toLowerCase();
-
-        User user = userRepository.findByEmail(email).orElse(null);
-
-        // Google is authoritative only for Gmail and Workspace addresses.
-        if (user != null &&
-                !email.endsWith("@gmail.com") &&
-                payload.getHostedDomain() == null) {
-
-            throw new IllegalArgumentException(
-                    "Sign in to this account with your password"
-            );
-        }
-
-        if (user == null) {
-
-            user = new User();
-
-            String name = payload.get("name") instanceof String n && !n.isBlank()
-                    ? n
-                    : email.split("@")[0];
-
-            user.setName(
-                    name.substring(0, Math.min(name.length(), 100))
-            );
-
-            user.setEmail(email);
-            user.setConnectId(generateConnectId());
-            user.setEnabled(true);
-        }
-
-        if (!user.isEnabled()) {
-
-            throw new IllegalArgumentException(
-                    "Your account is disabled"
-            );
-        }
-
-        if (!user.isEmailVerified()) {
-
-            // Drop any password set by someone who never proved
-            // they own this email.
-            user.setPassword(
-                    passwordEncoder.encode(
-                            java.util.UUID.randomUUID().toString()
-                    )
-            );
-
-            user.setEmailVerified(true);
-        }
-
-        userRepository.save(user);
-
-        DeviceSession session =
-                deviceSecurityService.registerOrValidateDevice(
-                        user,
-                        deviceId,
-                        "Unknown device",
-                        "Unknown"
-                );
-
-        return new AuthResponse(
-                jwtTokenProvider.generateToken(
-                        user.getEmail(),
-                        session.getId()
-                ),
-                "Bearer",
-                user.getId(),
-                user.getName(),
-                user.getEmail(),
-                user.getConnectId()
-        );
     }
 
     // =====================================
