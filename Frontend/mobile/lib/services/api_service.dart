@@ -120,6 +120,9 @@ class ApiService {
   Future<ConversationSummary> createConversation(String receiverId) async =>
       ConversationSummary.fromJson(_map(await _request('POST', '/api/chat/conversations/$receiverId')));
 
+  Future<Map<String, dynamic>> getPresence(String conversationId) async =>
+      _map(await _request('GET', '/api/presence/conversations/$conversationId'));
+
   Future<List<ChatMessage>> getMessages(String conversationId) async {
     final result = await _request('GET', '/api/chat/conversations/$conversationId/messages');
     final items = result is List ? result : const [];
