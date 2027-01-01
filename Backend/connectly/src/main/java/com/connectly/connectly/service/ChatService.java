@@ -607,8 +607,8 @@ public class ChatService {
             cryptoPolicy.checkText(caption == null ? "" : caption.trim(), sender.getId(), conversationId, encrypted);
         }
         FileStorageService.StoredFile stored = encrypted
-                ? fileStorageService.storeEncrypted(file)
-                : fileStorageService.store(file);
+        ? fileStorageService.storeEncrypted(file, type)
+        : fileStorageService.store(file, type);
         boolean categoryMatches = encrypted || switch (type) {
             case "IMAGE" -> stored.contentType().startsWith("image/");
             case "VIDEO" -> stored.contentType().startsWith("video/");
