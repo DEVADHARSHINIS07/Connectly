@@ -124,24 +124,7 @@ class _ChatsState extends State<ChatsScreen> {
 
     setState(() {
       _chats[index]['online'] = event['online'] == true;
-
-      // Null is meaningful: privacy settings may hide Last Seen.
-      _chats[index]['lastSeen'] = event['lastSeen'];
     });
-  }
-
-  String _presenceLabel(Map chat) {
-    if (chat['online'] == true) {
-      return 'Online';
-    }
-
-    final lastSeen = DateTime.tryParse(
-      '${chat['lastSeen'] ?? ''}',
-    );
-
-    if (lastSeen == null) return '';
-
-    return 'Last seen ${_time(lastSeen.toLocal().toIso8601String())}';
   }
 
   Future<void> _load() async {
@@ -179,7 +162,6 @@ class _ChatsState extends State<ChatsScreen> {
             '${conversation['id']}',
           );
           conversation['online'] = presence['online'] == true;
-          conversation['lastSeen'] = presence['lastSeen'];
         } catch (error) {
           debugPrint(
             'Presence refresh failed for conversation ${conversation['id']}: $error',
@@ -452,16 +434,12 @@ class _ChatsState extends State<ChatsScreen> {
                                           : FontWeight.w600,
                                     ),
                                   ),
-                                  if (_presenceLabel(c).isNotEmpty)
-                                    Text(
-                                      _presenceLabel(c),
+                                  if (c['online'] == true)
+                                    const Text(
+                                      'Online',
                                       style: TextStyle(
                                         fontSize: 11,
-                                        color: c['online'] == true
-                                            ? Colors.green
-                                            : cs.onSurface.withValues(
-                                                alpha: 0.5,
-                                              ),
+                                        color: Colors.green,
                                       ),
                                     ),
                                 ],
@@ -616,7 +594,10 @@ class _RoomState extends State<_Room> {
   bool _loading = true;
   bool _sending = false;
   bool _peerTyping = false;
+  bool _peerOnline = false;
+  String? _peerLastSeen;
   bool _iamTyping = false;
+  Timer? _presenceTimer;
 
   String get _conversationId =>
       '${widget.chat['id'] ?? widget.chat['conversationId'] ?? ''}';
@@ -663,6 +644,7 @@ class _RoomState extends State<_Room> {
   late final void Function(Map<String, dynamic>) _onTopicMessage;
   late final void Function(Map<String, dynamic>) _onStatusEvent;
   late final void Function(Map<String, dynamic>) _onTypingEvent;
+  late final void Function(Map<String, dynamic>) _onPresenceEvent;
 
   static int _statusRank(String status) {
     switch (status.toUpperCase()) {
@@ -699,6 +681,7 @@ class _RoomState extends State<_Room> {
     _onTopicMessage = _handleInbound;
     _onStatusEvent = _handleStatusEvent;
     _onTypingEvent = _onTypingEventHandler;
+    _onPresenceEvent = _handlePeerPresenceEvent;
 
     final ws = widget.ws;
 
@@ -706,6 +689,7 @@ class _RoomState extends State<_Room> {
       ws.addMessageListener(_onWsMessage);
       ws.addStatusListener(_onStatusEvent);
       ws.addTypingListener(_onTypingEvent);
+      ws.addPresenceListener(_onPresenceEvent);
 
       if (_conversationId.isNotEmpty) {
         ws.subscribeConversation(
@@ -720,6 +704,11 @@ class _RoomState extends State<_Room> {
     _input.addListener(_onInputChanged);
 
     _load();
+    _refreshPeerPresence();
+    _presenceTimer = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => _refreshPeerPresence(),
+    );
 
     _pollTimer = Timer.periodic(
       const Duration(seconds: 8),
@@ -734,6 +723,7 @@ class _RoomState extends State<_Room> {
   @override
   void dispose() {
     _pollTimer?.cancel();
+    _presenceTimer?.cancel();
     _typingDebounce?.cancel();
     _typingExpire?.cancel();
 
@@ -747,6 +737,7 @@ class _RoomState extends State<_Room> {
       ws.removeMessageListener(_onWsMessage);
       ws.removeStatusListener(_onStatusEvent);
       ws.removeTypingListener(_onTypingEvent);
+      ws.removePresenceListener(_onPresenceEvent);
 
       if (_conversationId.isNotEmpty) {
         ws.unsubscribeConversation(_conversationId);
@@ -757,6 +748,58 @@ class _RoomState extends State<_Room> {
     _scroll.dispose();
 
     super.dispose();
+  }
+
+  Future<void> _refreshPeerPresence() async {
+    if (_conversationId.isEmpty || !mounted) return;
+
+    try {
+      final presence = await widget.api.getPresence(_conversationId);
+      if (!mounted) return;
+
+      final responseUserId = '${presence['userId'] ?? ''}';
+      if (responseUserId.isNotEmpty &&
+          _otherUserId.isNotEmpty &&
+          responseUserId != _otherUserId) {
+        return;
+      }
+
+      setState(() {
+        _peerOnline = presence['online'] == true;
+        _peerLastSeen = presence['lastSeen']?.toString();
+        widget.chat['online'] = _peerOnline;
+      });
+    } catch (error) {
+      debugPrint('Peer presence refresh failed: $error');
+    }
+  }
+
+  void _handlePeerPresenceEvent(Map<String, dynamic> event) {
+    if (!mounted) return;
+
+    final cid = '${event['conversationId'] ?? ''}';
+    final userId = '${event['userId'] ?? ''}';
+
+    if (cid != _conversationId) return;
+    if (userId.isNotEmpty && _otherUserId.isNotEmpty &&
+        userId != _otherUserId) {
+      return;
+    }
+
+    setState(() {
+      _peerOnline = event['online'] == true;
+      _peerLastSeen = event['lastSeen']?.toString();
+      widget.chat['online'] = _peerOnline;
+    });
+  }
+
+  String _peerPresenceLabel() {
+    if (_peerOnline) return 'Online · E2EE';
+
+    final lastSeen = DateTime.tryParse(_peerLastSeen ?? '');
+    if (lastSeen == null) return 'Offline · E2EE';
+
+    return 'Last seen ${_time(lastSeen.toLocal().toIso8601String())} · E2EE';
   }
 
   void _onTypingEventHandler(Map<String, dynamic> data) {
@@ -1181,8 +1224,6 @@ class _RoomState extends State<_Room> {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final live = widget.ws?.isConnected == true;
-
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
@@ -1191,7 +1232,7 @@ class _RoomState extends State<_Room> {
             AvatarBadge(
               name: _title,
               radius: 18,
-              online: widget.chat['online'] == true || _peerTyping,
+              online: _peerOnline || _peerTyping,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -1220,9 +1261,9 @@ class _RoomState extends State<_Room> {
                   Text(
                     _peerTyping
                         ? 'typing…'
-                        : (live ? 'Online · E2EE' : 'Connecting…'),
+                        : _peerPresenceLabel(),
                     style: theme.textTheme.labelMedium?.copyWith(
-                      color: _peerTyping || live
+                      color: _peerTyping || _peerOnline
                           ? ConnectlyTheme.brandCyan
                           : cs.onSurface.withValues(alpha: 0.45),
                       fontSize: 11,
