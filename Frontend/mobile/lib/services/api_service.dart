@@ -63,27 +63,29 @@ class ApiService {
         'email': email.trim().toLowerCase(), 'password': password,
       }));
 
-  Future<Map<String, dynamic>> googleLogin(String idToken) async =>
-      _map(await _request('POST', '/api/auth/google', body: {'idToken': idToken}));
-
-  /// Register with the backend contract: name, email, password.
-  /// [username] is optional and only sent when non-empty (Connect ID is server-generated).
+  /// Register with name, email, password and a user-chosen Connect ID.
   Future<String> register({
     required String displayName,
     required String email,
     required String password,
-    String? username,
+    required String connectId,
   }) async {
     final body = <String, dynamic>{
       'name': displayName.trim(),
       'email': email.trim().toLowerCase(),
       'password': password,
+      'connectId': connectId.trim(),
     };
-    if (username != null && username.trim().isNotEmpty) {
-      body['username'] = username.trim();
-    }
     final result = await _request('POST', '/api/auth/register', body: body);
     return result?.toString() ?? 'Registration successful. Verify your email.';
+  }
+
+  Future<bool> isConnectIdAvailable(String connectId) async {
+    final result = _map(await _request(
+      'GET',
+      '/api/auth/connect-id/availability/${Uri.encodeComponent(connectId.trim())}',
+    ));
+    return result['available'] == true;
   }
 
   Future<String> verifyOtp(String email, String code) async {
