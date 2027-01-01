@@ -13,6 +13,7 @@ class WsService {
   String? _token;
 
   final Map<String, void Function(Map<String, dynamic>)> _subscriptions = {};
+
   /// Values are unsubscribe callbacks returned by [StompClient.subscribe].
   final Map<String, dynamic> _unsubscribers = {};
   final List<MapEntry<String, Map<String, dynamic>>> _pendingSends = [];
@@ -20,6 +21,7 @@ class WsService {
   final List<void Function(Map<String, dynamic>)> _messageListeners = [];
   final List<void Function(Map<String, dynamic>)> _statusListeners = [];
   final List<void Function(Map<String, dynamic>)> _typingListeners = [];
+  final List<void Function(Map<String, dynamic>)> _presenceListeners = [];
 
   void Function(String message)? onError;
 
@@ -45,6 +47,18 @@ class WsService {
               final event = _decode(frame.body);
               if (event == null) return;
               for (final listener in List.of(_messageListeners)) {
+                listener(event);
+              }
+            },
+          );
+
+          _client?.subscribe(
+            destination: '/user/queue/presence',
+            callback: (frame) {
+              final event = _decode(frame.body);
+              if (event == null) return;
+
+              for (final listener in List.of(_presenceListeners)) {
                 listener(event);
               }
             },
@@ -100,8 +114,7 @@ class WsService {
           _connected = false;
           onError?.call('WebSocket connection failed: $error');
         },
-        onStompError: (frame) =>
-            onError?.call(frame.body ?? 'STOMP error'),
+        onStompError: (frame) => onError?.call(frame.body ?? 'STOMP error'),
         onDisconnect: (_) {
           _connected = false;
           debugPrint('Connectly WS disconnected');
@@ -136,6 +149,18 @@ class WsService {
   void removeTypingListener(void Function(Map<String, dynamic>) listener) {
     _typingListeners.remove(listener);
   }
+
+  void addPresenceListener(
+  void Function(Map<String, dynamic>) listener,
+) {
+  _presenceListeners.add(listener);
+}
+
+void removePresenceListener(
+  void Function(Map<String, dynamic>) listener,
+) {
+  _presenceListeners.remove(listener);
+}
 
   void subscribeConversation(
     String conversationId,

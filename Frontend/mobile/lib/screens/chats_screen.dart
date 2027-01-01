@@ -62,11 +62,44 @@ class _ChatsState extends State<ChatsScreen> {
   String _query = '';
   bool _loading = true;
 
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
+void _handlePresence(Map<String, dynamic> event) {
+  final conversationId = '${event['conversationId'] ?? ''}';
+
+  if (conversationId.isEmpty || !mounted) return;
+
+  final index = _chats.indexWhere(
+    (chat) => '${chat['id'] ?? ''}' == conversationId,
+  );
+
+  if (index == -1) return;
+
+  setState(() {
+    _chats[index]['online'] = event['online'] == true;
+    _chats[index]['lastSeen'] = event['lastSeen'];
+  });
+}
+
+@override
+void dispose() {
+  widget.ws?.removePresenceListener(_handlePresence);
+  super.dispose();
+}
+
+String _presenceLabel(Map chat) {
+  if (chat['online'] == true) return 'Online';
+
+  final lastSeen = DateTime.tryParse('${chat['lastSeen'] ?? ''}');
+  if (lastSeen == null) return '';
+
+  return 'Last seen ${_time(lastSeen.toLocal().toIso8601String())}';
+}
+
+ @override
+void initState() {
+  super.initState();
+  widget.ws?.addPresenceListener(_handlePresence);
+  _load();
+}
 
   @override
   void didUpdateWidget(covariant ChatsScreen oldWidget) {
@@ -96,6 +129,7 @@ class _ChatsState extends State<ChatsScreen> {
               'lastMessageAt': c.updatedAt,
               'unreadCount': c.unreadCount,
               'online': c.participant.online,
+              'lastSeen': c.participant.lastSeen,
             },
         ];
 

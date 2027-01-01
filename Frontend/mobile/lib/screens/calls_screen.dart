@@ -28,8 +28,11 @@ class _CallsState extends State<CallsScreen> {
         body: FutureBuilder<List<dynamic>>(
           future: _data,
           builder: (context, snap) {
-            if (snap.hasError) return const Center(child: Text('Could not load calls. Tap refresh.'));
-            if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+            if (snap.hasError)
+              return const Center(
+                  child: Text('Could not load calls. Tap refresh.'));
+            if (!snap.hasData)
+              return const Center(child: CircularProgressIndicator());
             final calls = snap.data![0] as List;
             final names = {
               for (final c in snap.data![1] as List)
@@ -41,14 +44,17 @@ class _CallsState extends State<CallsScreen> {
               itemBuilder: (_, i) {
                 final call = calls[i] as Map;
                 final outgoing = '${call['callerId']}' == widget.currentUserId;
-                final other = '${outgoing ? call['calleeId'] : call['callerId']}';
+                final other =
+                    '${outgoing ? call['calleeId'] : call['callerId']}';
                 final video = '${call['callType']}'.toUpperCase() == 'VIDEO';
                 return ListTile(
-                  leading: CircleAvatar(child: Icon(video ? Icons.videocam : Icons.call)),
+                  leading: CircleAvatar(
+                      child: Icon(video ? Icons.videocam : Icons.call)),
                   title: Text(names[other] ?? 'Connectly user'),
                   subtitle: Text(
-                      '${outgoing ? 'Outgoing' : 'Incoming'} · ${call['status']} · '
-                      '${'${call['startedAt']}'.split('.').first.replaceFirst('T', ' ')}'),
+                    '${outgoing ? 'Outgoing' : 'Incoming'} · ${call['status']} · '
+                    '${'${call['startedAt']}'.split('.').first.replaceFirst('T', ' ')}',
+                  ),
                 );
               },
             );
