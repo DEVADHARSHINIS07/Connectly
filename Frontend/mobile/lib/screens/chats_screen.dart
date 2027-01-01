@@ -125,9 +125,8 @@ class _ChatsState extends State<ChatsScreen> {
     setState(() {
       _chats[index]['online'] = event['online'] == true;
 
-      if (event['lastSeen'] != null) {
-        _chats[index]['lastSeen'] = event['lastSeen'];
-      }
+      // Null is meaningful: privacy settings may hide Last Seen.
+      _chats[index]['lastSeen'] = event['lastSeen'];
     });
   }
 
@@ -172,24 +171,21 @@ class _ChatsState extends State<ChatsScreen> {
           },
       ];
 
-      // Preserve last-seen values and live presence across refreshes.
-      for (final newChat in mapped) {
-        final oldIndex = _chats.indexWhere(
-          (oldChat) =>
-              '${oldChat['id']}' == '${newChat['id']}',
-        );
-
-        if (oldIndex != -1) {
-          final oldChat = _chats[oldIndex];
-
-          newChat['online'] = oldChat['online'] ??
-              newChat['online'];
-
-          if (oldChat['lastSeen'] != null) {
-            newChat['lastSeen'] = oldChat['lastSeen'];
-          }
+      // Fetch authoritative presence (including privacy-filtered Last Seen)
+      // instead of retaining stale values from the previous screen state.
+      await Future.wait(mapped.map((conversation) async {
+        try {
+          final presence = await widget.api.getPresence(
+            '${conversation['id']}',
+          );
+          conversation['online'] = presence['online'] == true;
+          conversation['lastSeen'] = presence['lastSeen'];
+        } catch (error) {
+          debugPrint(
+            'Presence refresh failed for conversation ${conversation['id']}: $error',
+          );
         }
-      }
+      }));
 
       for (var i = 0; i < mapped.length; i++) {
         final raw = '${mapped[i]['lastMessage'] ?? ''}';
@@ -1123,19 +1119,21 @@ class _RoomState extends State<_Room> {
     _scrollToEnd();
 
     try {
-      String payload = text;
+      if (_cidInt == 0 || _otherIdInt == 0) {
+        throw StateError(
+          'Cannot send securely: conversation or recipient ID is missing.',
+        );
+      }
 
-      if (_cidInt != 0 && _otherIdInt != 0) {
-        try {
-          payload = await e2ee.encrypt(
-            _cidInt,
-            _otherIdInt,
-            text,
-          );
-        } catch (e) {
-          debugPrint('E2EE encrypt fallback: $e');
-          payload = text;
-        }
+      // E2EE is mandatory. Never fall back to sending plaintext.
+      final payload = await e2ee.encrypt(
+        _cidInt,
+        _otherIdInt,
+        text,
+      );
+
+      if (!payload.startsWith('e2ee:v1:')) {
+        throw StateError('Message encryption did not produce a valid envelope.');
       }
 
       final ws = widget.ws;
@@ -1168,6 +1166,7 @@ class _RoomState extends State<_Room> {
               .toList();
         });
 
+        _input.text = text;
         _toast(context, e);
       }
     } finally {
