@@ -15,6 +15,13 @@ public record RegisterRequest(
     @Email(message = "Enter a valid email address")
     String email,
 
+    @NotBlank(message = "Connect ID is required")
+    @jakarta.validation.constraints.Pattern(
+        regexp = "^[A-Za-z0-9_]{4,20}$",
+        message = "Connect ID must be 4 to 20 characters (letters, numbers or underscore)"
+    )
+    String connectId,
+
     @NotBlank(message = "Password is required")
     @Size(min = 8, max = 100,
           message = "Password must contain 8 to 100 characters")
