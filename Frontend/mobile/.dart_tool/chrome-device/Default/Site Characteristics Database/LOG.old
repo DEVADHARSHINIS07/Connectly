@@ -1,18 +1,24 @@
-2026/12/28-22:35:38.022 3558 Delete type=3 #1
-2026/12/28-22:35:38.022 c74 Compacting 13@0 + 0@1 files
-2026/12/28-22:35:38.024 c74 Generated table #32@0: 2 keys, 194 bytes
-2026/12/28-22:35:38.024 c74 Compacted 13@0 + 0@1 files => 194 bytes
-2026/12/28-22:35:38.025 c74 compacted to: files[ 0 1 0 0 0 0 0 ]
-2026/12/28-22:35:38.025 c74 Delete type=2 #5
-2026/12/28-22:35:38.025 c74 Delete type=2 #8
-2026/12/28-22:35:38.025 c74 Delete type=2 #11
-2026/12/28-22:35:38.025 c74 Delete type=2 #16
-2026/12/28-22:35:38.025 c74 Delete type=2 #18
-2026/12/28-22:35:38.025 c74 Delete type=2 #21
-2026/12/28-22:35:38.025 c74 Delete type=2 #23
-2026/12/28-22:35:38.025 c74 Delete type=2 #24
-2026/12/28-22:35:38.025 c74 Delete type=2 #25
-2026/12/28-22:35:38.025 c74 Delete type=2 #26
-2026/12/28-22:35:38.026 c74 Delete type=2 #27
-2026/12/28-22:35:38.026 c74 Delete type=2 #28
-2026/12/28-22:35:38.026 c74 Delete type=2 #29
+2027/01/01-19:50:47.887 5134 Log #3: 2 ops saved to Table #35 OK
+2027/01/01-19:50:47.890 5134 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.65deb742\flutter_tools_chrome_device.991faaca\Default\Site Characteristics Database/000003.log: OK
+2027/01/01-19:50:47.892 5134 Log #6: 1 ops saved to Table #36 OK
+2027/01/01-19:50:47.895 5134 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.65deb742\flutter_tools_chrome_device.991faaca\Default\Site Characteristics Database/000006.log: OK
+2027/01/01-19:50:47.895 5134 Table #5: 2 entries OK
+2027/01/01-19:50:47.895 5134 Table #8: 1 entries OK
+2027/01/01-19:50:47.895 5134 Table #11: 1 entries OK
+2027/01/01-19:50:47.895 5134 Table #16: 2 entries OK
+2027/01/01-19:50:47.895 5134 Table #18: 1 entries OK
+2027/01/01-19:50:47.896 5134 Table #21: 1 entries OK
+2027/01/01-19:50:47.897 5134 Table #32: 2 entries OK
+2027/01/01-19:50:47.897 5134 Table #34: 1 entries OK
+2027/01/01-19:50:47.897 5134 Table #35: 2 entries OK
+2027/01/01-19:50:47.898 5134 Table #36: 1 entries OK
+2027/01/01-19:50:47.902 5134 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.65deb742\flutter_tools_chrome_device.991faaca\Default\Site Characteristics Database/MANIFEST-000002: OK
+2027/01/01-19:50:47.906 5134 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.65deb742\flutter_tools_chrome_device.991faaca\Default\Site Characteristics Database/MANIFEST-000004: OK
+2027/01/01-19:50:47.913 5134 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.65deb742\flutter_tools_chrome_device.991faaca\Default\Site Characteristics Database/MANIFEST-000007: OK
+2027/01/01-19:50:47.920 5134 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.65deb742\flutter_tools_chrome_device.991faaca\Default\Site Characteristics Database/MANIFEST-000010: OK
+2027/01/01-19:50:47.924 5134 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.65deb742\flutter_tools_chrome_device.991faaca\Default\Site Characteristics Database/MANIFEST-000013: OK
+2027/01/01-19:50:47.929 5134 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.65deb742\flutter_tools_chrome_device.991faaca\Default\Site Characteristics Database/MANIFEST-000017: OK
+2027/01/01-19:50:47.935 5134 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.65deb742\flutter_tools_chrome_device.991faaca\Default\Site Characteristics Database/MANIFEST-000020: OK
+2027/01/01-19:50:47.937 5134 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.65deb742\flutter_tools_chrome_device.991faaca\Default\Site Characteristics Database/MANIFEST-000030: OK
+2027/01/01-19:50:47.939 5134 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.65deb742\flutter_tools_chrome_device.991faaca\Default\Site Characteristics Database/MANIFEST-000033: OK
+2027/01/01-19:50:47.945 5134 **** Repaired leveldb C:\Users\ddsak\AppData\Local\Temp\flutter_tools.65deb742\flutter_tools_chrome_device.991faaca\Default\Site Characteristics Database; recovered 10 files; 1766 bytes. Some data may have been lost. ****

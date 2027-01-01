@@ -1,8 +1,10 @@
 
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+
 import '../config/app_config.dart';
 import '../services/api_service.dart';
 import '../services/e2ee.dart' as e2ee;
@@ -13,11 +15,14 @@ import '../widgets/avatar_badge.dart';
 
 Future<dynamic> _call(String method, String path) async {
   final token = await const SessionStorage().readToken();
+
   final req = http.Request(
     method,
     Uri.parse('${AppConfig.apiBaseUrl}/api$path'),
   );
+
   req.headers['Authorization'] = 'Bearer $token';
+
   final res = await http.Response.fromStream(await req.send());
 
   if (res.statusCode >= 300) {
@@ -29,15 +34,17 @@ Future<dynamic> _call(String method, String path) async {
 
 String _time(dynamic iso) {
   final t = DateTime.tryParse('${iso ?? ''}');
+
   if (t == null) return '';
 
   return '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 }
 
-void _toast(BuildContext c, Object e) =>
-    ScaffoldMessenger.of(c).showSnackBar(
-      SnackBar(content: Text('$e')),
-    );
+void _toast(BuildContext c, Object e) {
+  ScaffoldMessenger.of(c).showSnackBar(
+    SnackBar(content: Text('$e')),
+  );
+}
 
 class ChatsScreen extends StatefulWidget {
   final ApiService api;
@@ -59,113 +66,169 @@ class ChatsScreen extends StatefulWidget {
 
 class _ChatsState extends State<ChatsScreen> {
   List _chats = [];
+
   String _query = '';
+
   bool _loading = true;
 
-void _handlePresence(Map<String, dynamic> event) {
-  final conversationId = '${event['conversationId'] ?? ''}';
+  @override
+  void initState() {
+    super.initState();
 
-  if (conversationId.isEmpty || !mounted) return;
+    widget.ws?.addPresenceListener(_handlePresence);
 
-  final index = _chats.indexWhere(
-    (chat) => '${chat['id'] ?? ''}' == conversationId,
-  );
+    _load();
+  }
 
-  if (index == -1) return;
+  @override
+  void dispose() {
+    widget.ws?.removePresenceListener(_handlePresence);
 
-  setState(() {
-    _chats[index]['online'] = event['online'] == true;
-    _chats[index]['lastSeen'] = event['lastSeen'];
-  });
-}
-
-@override
-void dispose() {
-  widget.ws?.removePresenceListener(_handlePresence);
-  super.dispose();
-}
-
-String _presenceLabel(Map chat) {
-  if (chat['online'] == true) return 'Online';
-
-  final lastSeen = DateTime.tryParse('${chat['lastSeen'] ?? ''}');
-  if (lastSeen == null) return '';
-
-  return 'Last seen ${_time(lastSeen.toLocal().toIso8601String())}';
-}
-
- @override
-void initState() {
-  super.initState();
-  widget.ws?.addPresenceListener(_handlePresence);
-  _load();
-}
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant ChatsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.ws != widget.ws) {
+      oldWidget.ws?.removePresenceListener(_handlePresence);
+      widget.ws?.addPresenceListener(_handlePresence);
+    }
 
     if (oldWidget.refreshToken != widget.refreshToken) {
       _load();
     }
   }
 
+  // Live presence updates from WebSocket.
+  void _handlePresence(Map<String, dynamic> event) {
+    if (!mounted) return;
+
+    final conversationId = '${event['conversationId'] ?? ''}';
+
+    final userId = '${event['userId'] ?? ''}';
+
+    final index = _chats.indexWhere((chat) {
+      final sameConversation =
+          '${chat['id'] ?? ''}' == conversationId;
+
+      final sameUser =
+          userId.isEmpty ||
+          '${chat['otherUserId'] ?? ''}' == userId;
+
+      return sameConversation && sameUser;
+    });
+
+    if (index == -1) return;
+
+    setState(() {
+      _chats[index]['online'] = event['online'] == true;
+
+      if (event['lastSeen'] != null) {
+        _chats[index]['lastSeen'] = event['lastSeen'];
+      }
+    });
+  }
+
+  String _presenceLabel(Map chat) {
+    if (chat['online'] == true) {
+      return 'Online';
+    }
+
+    final lastSeen = DateTime.tryParse(
+      '${chat['lastSeen'] ?? ''}',
+    );
+
+    if (lastSeen == null) return '';
+
+    return 'Last seen ${_time(lastSeen.toLocal().toIso8601String())}';
+  }
+
   Future<void> _load() async {
+    if (mounted) {
+      setState(() => _loading = true);
+    }
+
     try {
       final list = await widget.api.getConversations();
 
-      if (mounted) {
-        final mapped = <Map<String, dynamic>>[
-          for (final c in list)
-            {
-              'id': c.id,
-              'otherUserId': c.participant.id,
-              'otherUserName': c.participant.displayName.isNotEmpty
-                  ? c.participant.displayName
-                  : c.participant.username,
-              'otherUserConnectId': c.participant.username,
-              'lastMessage':
-                  c.lastMessageText ?? c.lastMessage?.content ?? '',
-              'lastMessageAt': c.updatedAt,
-              'unreadCount': c.unreadCount,
-              'online': c.participant.online,
-              'lastSeen': c.participant.lastSeen,
-            },
-        ];
+      if (!mounted) return;
 
-        for (var i = 0; i < mapped.length; i++) {
-          final raw = '${mapped[i]['lastMessage'] ?? ''}';
+      final mapped = <Map<String, dynamic>>[
+        for (final c in list)
+          {
+            'id': c.id,
+            'otherUserId': c.participant.id,
+            'otherUserName': c.participant.displayName.isNotEmpty
+                ? c.participant.displayName
+                : c.participant.username,
+            'otherUserConnectId': c.participant.username,
+            'lastMessage':
+                c.lastMessageText ?? c.lastMessage?.content ?? '',
+            'lastMessageAt': c.updatedAt,
+            'unreadCount': c.unreadCount,
+            'online': c.participant.online,
+          },
+      ];
 
-          if (raw.startsWith('e2ee:v1:')) {
-            final cid = int.tryParse('${mapped[i]['id']}') ?? 0;
+      // Preserve last-seen values and live presence across refreshes.
+      for (final newChat in mapped) {
+        final oldIndex = _chats.indexWhere(
+          (oldChat) =>
+              '${oldChat['id']}' == '${newChat['id']}',
+        );
 
-            if (cid != 0) {
-              try {
-                mapped[i]['lastMessage'] = await e2ee.decrypt(cid, raw);
-              } catch (_) {
-                mapped[i]['lastMessage'] = '🔒 Encrypted message';
-              }
-            } else {
-              mapped[i]['lastMessage'] = '🔒 Encrypted message';
-            }
+        if (oldIndex != -1) {
+          final oldChat = _chats[oldIndex];
+
+          newChat['online'] = oldChat['online'] ??
+              newChat['online'];
+
+          if (oldChat['lastSeen'] != null) {
+            newChat['lastSeen'] = oldChat['lastSeen'];
           }
         }
-
-        setState(() {
-          _chats = mapped;
-          _loading = false;
-        });
       }
+
+      for (var i = 0; i < mapped.length; i++) {
+        final raw = '${mapped[i]['lastMessage'] ?? ''}';
+
+        if (raw.startsWith('e2ee:v1:')) {
+          final cid = int.tryParse('${mapped[i]['id']}') ?? 0;
+
+          if (cid != 0) {
+            try {
+              mapped[i]['lastMessage'] =
+                  await e2ee.decrypt(cid, raw);
+            } catch (_) {
+              mapped[i]['lastMessage'] =
+                  '🔒 Encrypted message';
+            }
+          } else {
+            mapped[i]['lastMessage'] =
+                '🔒 Encrypted message';
+          }
+        }
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        _chats = mapped;
+        _loading = false;
+      });
     } catch (e) {
       try {
-        final list = await _call('GET', '/chat/conversations') as List? ?? [];
+        final list =
+            await _call('GET', '/chat/conversations') as List? ?? [];
 
-        if (mounted) {
-          setState(() {
-            _chats = list;
-            _loading = false;
-          });
-        }
+        if (!mounted) return;
+
+        setState(() {
+          _chats = list;
+          _loading = false;
+        });
       } catch (e2) {
         if (mounted) {
           setState(() => _loading = false);
@@ -226,34 +289,42 @@ void initState() {
     }
 
     final input = ctrl.text.trim();
+
     ctrl.dispose();
 
     try {
       String receiverId = input;
 
       try {
-        final found = await widget.api.searchByConnectId(input);
+        final found =
+            await widget.api.searchByConnectId(input);
+
         receiverId = found.id;
       } catch (_) {}
 
-      final created = await widget.api.createConversation(receiverId);
+      final created =
+          await widget.api.createConversation(receiverId);
 
       if (!mounted) return;
 
       await _open({
         'id': created.id,
         'otherUserId': created.participant.id,
-        'otherUserName': created.participant.displayName.isNotEmpty
-            ? created.participant.displayName
-            : created.participant.username,
+        'otherUserName':
+            created.participant.displayName.isNotEmpty
+                ? created.participant.displayName
+                : created.participant.username,
         'otherUserConnectId': created.participant.username,
         'lastMessage':
             created.lastMessageText ?? created.lastMessage?.content ?? '',
         'lastMessageAt': created.updatedAt,
         'unreadCount': created.unreadCount,
+        'online': created.participant.online,
       });
     } catch (e) {
-      if (mounted) _toast(context, e);
+      if (mounted) {
+        _toast(context, e);
+      }
     }
   }
 
@@ -266,7 +337,9 @@ void initState() {
         ? _chats
         : _chats.where((c) {
             final name =
-                '${c['otherUserName'] ?? c['name'] ?? ''}'.toLowerCase();
+                '${c['otherUserName'] ?? c['name'] ?? ''}'
+                    .toLowerCase();
+
             return name.contains(_query);
           }).toList();
 
@@ -277,7 +350,6 @@ void initState() {
           IconButton(
             tooltip: 'Refresh',
             onPressed: () {
-              setState(() => _loading = true);
               _load();
             },
             icon: const Icon(Icons.refresh_rounded),
@@ -294,7 +366,9 @@ void initState() {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             child: TextField(
-              onChanged: (v) => setState(() => _query = v.toLowerCase()),
+              onChanged: (v) {
+                setState(() => _query = v.toLowerCase());
+              },
               decoration: InputDecoration(
                 hintText: 'Search chats',
                 prefixIcon: Icon(
@@ -325,31 +399,41 @@ void initState() {
           ),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const Center(
+                    child: CircularProgressIndicator(),
+                  )
                 : shown.isEmpty
                     ? _EmptyChats(onStart: _startChat)
                     : RefreshIndicator(
                         onRefresh: _load,
                         child: ListView.separated(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 8,
+                          ),
                           itemCount: shown.length,
                           separatorBuilder: (_, __) => Divider(
                             height: 1,
                             indent: 78,
-                            color: cs.outlineVariant.withValues(alpha: 0.5),
+                            color: cs.outlineVariant.withValues(
+                              alpha: 0.5,
+                            ),
                           ),
                           itemBuilder: (_, i) {
                             final c = shown[i] as Map;
+
                             final name =
                                 '${c['otherUserName'] ?? c['name'] ?? 'Chat'}';
+
                             final last =
                                 '${c['lastMessage'] ?? 'Say hello'}';
+
                             final unread = c['unreadCount'] is int
                                 ? c['unreadCount'] as int
                                 : 0;
 
                             return ListTile(
-                              contentPadding: const EdgeInsets.symmetric(
+                              contentPadding:
+                                  const EdgeInsets.symmetric(
                                 horizontal: 16,
                                 vertical: 6,
                               ),
@@ -358,13 +442,33 @@ void initState() {
                                 radius: 24,
                                 online: c['online'] == true,
                               ),
-                              title: Text(
-                                name,
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: unread > 0
-                                      ? FontWeight.w700
-                                      : FontWeight.w600,
-                                ),
+                              title: Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    name,
+                                    style: theme.textTheme.titleSmall
+                                        ?.copyWith(
+                                      fontWeight: unread > 0
+                                          ? FontWeight.w700
+                                          : FontWeight.w600,
+                                    ),
+                                  ),
+                                  if (_presenceLabel(c).isNotEmpty)
+                                    Text(
+                                      _presenceLabel(c),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: c['online'] == true
+                                            ? Colors.green
+                                            : cs.onSurface.withValues(
+                                                alpha: 0.5,
+                                              ),
+                                      ),
+                                    ),
+                                ],
                               ),
                               subtitle: Text(
                                 last,
@@ -373,15 +477,19 @@ void initState() {
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: unread > 0
                                       ? cs.onSurface
-                                      : cs.onSurface.withValues(alpha: 0.55),
+                                      : cs.onSurface.withValues(
+                                          alpha: 0.55,
+                                        ),
                                   fontWeight: unread > 0
                                       ? FontWeight.w500
                                       : FontWeight.w400,
                                 ),
                               ),
                               trailing: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.end,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.center,
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.end,
                                 children: [
                                   Text(
                                     _time(c['lastMessageAt']),
@@ -390,13 +498,15 @@ void initState() {
                                   if (unread > 0) ...[
                                     const SizedBox(height: 6),
                                     Container(
-                                      padding: const EdgeInsets.symmetric(
+                                      padding:
+                                          const EdgeInsets.symmetric(
                                         horizontal: 7,
                                         vertical: 2,
                                       ),
                                       decoration: BoxDecoration(
                                         color: cs.primary,
-                                        borderRadius: BorderRadius.circular(10),
+                                        borderRadius:
+                                            BorderRadius.circular(10),
                                       ),
                                       child: Text(
                                         unread > 99 ? '99+' : '$unread',
@@ -425,7 +535,9 @@ void initState() {
 class _EmptyChats extends StatelessWidget {
   final VoidCallback onStart;
 
-  const _EmptyChats({required this.onStart});
+  const _EmptyChats({
+    required this.onStart,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -465,7 +577,10 @@ class _EmptyChats extends StatelessWidget {
             const SizedBox(height: 24),
             FilledButton.icon(
               onPressed: onStart,
-              icon: const Icon(Icons.add_comment_rounded, size: 18),
+              icon: const Icon(
+                Icons.add_comment_rounded,
+                size: 18,
+              ),
               label: const Text('New chat'),
             ),
           ],
@@ -517,11 +632,14 @@ class _RoomState extends State<_Room> {
       '${widget.chat['otherUserId'] ?? widget.chat['participantId'] ?? ''}';
 
   int get _cidInt => int.tryParse(_conversationId) ?? 0;
+
   int get _otherIdInt => int.tryParse(_otherUserId) ?? 0;
 
   Future<String> _decryptContent(String? raw) async {
     if (raw == null || raw.isEmpty) return '';
+
     if (!raw.startsWith('e2ee:v1:')) return raw;
+
     if (_cidInt == 0) return 'Cannot decrypt on this device';
 
     try {
@@ -535,6 +653,7 @@ class _RoomState extends State<_Room> {
     Map<String, dynamic> m,
   ) async {
     final out = Map<String, dynamic>.from(m);
+
     final raw = '${out['content'] ?? ''}';
 
     out['contentRaw'] = raw;
@@ -566,7 +685,11 @@ class _RoomState extends State<_Room> {
     final s = '${raw ?? ''}'.toUpperCase().trim();
 
     if (s == 'READ' || s == 'SEEN') return 'READ';
-    if (s == 'DELIVERED' || s == 'RECEIVED') return 'DELIVERED';
+
+    if (s == 'DELIVERED' || s == 'RECEIVED') {
+      return 'DELIVERED';
+    }
+
     if (s == 'SENT' || s == 'SENDING') return 'SENT';
 
     return s.isEmpty ? 'SENT' : s;
@@ -589,7 +712,10 @@ class _RoomState extends State<_Room> {
       ws.addTypingListener(_onTypingEvent);
 
       if (_conversationId.isNotEmpty) {
-        ws.subscribeConversation(_conversationId, _onTopicMessage);
+        ws.subscribeConversation(
+          _conversationId,
+          _onTopicMessage,
+        );
       }
 
       ws.markConversationRead(_conversationId);
@@ -616,6 +742,7 @@ class _RoomState extends State<_Room> {
     _typingExpire?.cancel();
 
     _input.removeListener(_onInputChanged);
+
     _stopTyping();
 
     final ws = widget.ws;
@@ -706,6 +833,7 @@ class _RoomState extends State<_Room> {
         if (m is! Map) return m;
 
         final map = Map<String, dynamic>.from(m);
+
         final mid = '${map['id'] ?? map['messageId'] ?? ''}';
 
         if (mid != messageId) return m;
@@ -743,6 +871,7 @@ class _RoomState extends State<_Room> {
     if (rawList is List) {
       for (final item in rawList) {
         final id = '$item';
+
         if (id.isNotEmpty) ids.add(id);
       }
     }
@@ -778,12 +907,14 @@ class _RoomState extends State<_Room> {
     final cid = '${data['conversationId'] ?? ''}';
 
     if (cid.isNotEmpty && cid != _conversationId) return;
+
     if (!mounted) return;
 
     final maybeStatus =
         '${data['status'] ?? data['messageStatus'] ?? ''}';
 
-    final hasContent = '${data['content'] ?? ''}'.isNotEmpty;
+    final hasContent =
+        '${data['content'] ?? ''}'.isNotEmpty;
 
     if (maybeStatus.isNotEmpty && !hasContent) {
       _handleStatusEvent(data);
@@ -806,7 +937,9 @@ class _RoomState extends State<_Room> {
         '${decrypted['senderId'] ?? data['fromUserId'] ?? ''}';
 
     if (id.isNotEmpty &&
-        _messages.any((m) => m is Map && '${m['id'] ?? ''}' == id)) {
+        _messages.any(
+          (m) => m is Map && '${m['id'] ?? ''}' == id,
+        )) {
       setState(() {
         _messages = _messages.map((m) {
           if (m is Map && '${m['id']}' == id) {
@@ -816,7 +949,8 @@ class _RoomState extends State<_Room> {
             };
 
             if (data['status'] != null) {
-              merged['status'] = _normalizeStatus(data['status']);
+              merged['status'] =
+                  _normalizeStatus(data['status']);
             }
 
             return merged;
@@ -848,7 +982,8 @@ class _RoomState extends State<_Room> {
             );
 
       if (idx >= 0) {
-        final serverMsg = Map<String, dynamic>.from(decrypted);
+        final serverMsg =
+            Map<String, dynamic>.from(decrypted);
 
         if ('${serverMsg['content']}'.startsWith('Cannot decrypt') &&
             _messages[idx] is Map) {
@@ -872,14 +1007,17 @@ class _RoomState extends State<_Room> {
     }
 
     if (decrypted['status'] != null) {
-      decrypted['status'] = _normalizeStatus(decrypted['status']);
+      decrypted['status'] =
+          _normalizeStatus(decrypted['status']);
     } else if (senderId != widget.me) {
       decrypted['status'] = 'DELIVERED';
     } else {
       decrypted['status'] = 'SENT';
     }
 
-    setState(() => _messages = [..._messages, decrypted]);
+    setState(() {
+      _messages = [..._messages, decrypted];
+    });
 
     _scrollToEnd();
 
@@ -964,7 +1102,8 @@ class _RoomState extends State<_Room> {
 
     setState(() => _sending = true);
 
-    final tempId = 'local-${DateTime.now().millisecondsSinceEpoch}';
+    final tempId =
+        'local-${DateTime.now().millisecondsSinceEpoch}';
 
     final optimistic = {
       'id': tempId,
@@ -977,7 +1116,9 @@ class _RoomState extends State<_Room> {
       'sentAt': DateTime.now().toIso8601String(),
     };
 
-    setState(() => _messages = [..._messages, optimistic]);
+    setState(() {
+      _messages = [..._messages, optimistic];
+    });
 
     _scrollToEnd();
 
@@ -986,7 +1127,11 @@ class _RoomState extends State<_Room> {
 
       if (_cidInt != 0 && _otherIdInt != 0) {
         try {
-          payload = await e2ee.encrypt(_cidInt, _otherIdInt, text);
+          payload = await e2ee.encrypt(
+            _cidInt,
+            _otherIdInt,
+            text,
+          );
         } catch (e) {
           debugPrint('E2EE encrypt fallback: $e');
           payload = text;
@@ -1017,7 +1162,9 @@ class _RoomState extends State<_Room> {
       if (mounted) {
         setState(() {
           _messages = _messages
-              .where((m) => '${m is Map ? m['id'] : ''}' != tempId)
+              .where(
+                (m) => '${m is Map ? m['id'] : ''}' != tempId,
+              )
               .toList();
         });
 
@@ -1094,7 +1241,9 @@ class _RoomState extends State<_Room> {
         children: [
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const Center(
+                    child: CircularProgressIndicator(),
+                  )
                 : _messages.isEmpty
                     ? Center(
                         child: Text(
@@ -1106,7 +1255,12 @@ class _RoomState extends State<_Room> {
                       )
                     : ListView.builder(
                         controller: _scroll,
-                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+                        padding: const EdgeInsets.fromLTRB(
+                          12,
+                          12,
+                          12,
+                          8,
+                        ),
                         itemCount: _messages.length,
                         itemBuilder: (_, i) {
                           final m = _messages[i] is Map
@@ -1117,7 +1271,9 @@ class _RoomState extends State<_Room> {
                               '${m['senderId'] ?? m['fromUserId'] ?? ''}';
 
                           final mine = senderId == widget.me;
+
                           final content = '${m['content'] ?? ''}';
+
                           final status = '${m['status'] ?? ''}';
 
                           return Align(
@@ -1148,8 +1304,10 @@ class _RoomState extends State<_Room> {
                                 borderRadius: BorderRadius.only(
                                   topLeft: const Radius.circular(18),
                                   topRight: const Radius.circular(18),
-                                  bottomLeft: Radius.circular(mine ? 18 : 4),
-                                  bottomRight: Radius.circular(mine ? 4 : 18),
+                                  bottomLeft:
+                                      Radius.circular(mine ? 18 : 4),
+                                  bottomRight:
+                                      Radius.circular(mine ? 4 : 18),
                                 ),
                               ),
                               child: Column(
