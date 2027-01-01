@@ -19,7 +19,9 @@ Uint8List _random(int n) {
 
 BigInt _big(List<int> b) => b.fold(BigInt.zero, (a, x) => (a << 8) | BigInt.from(x));
 String _url(List<int> b) => base64Url.encode(b).replaceAll('=', '');
-Uint8List _unb64(String s) => base64.decode(base64.normalize(s));
+Uint8List _unb64(String s) => base64.decode(
+  base64.normalize(s.replaceAll('-', '+').replaceAll('_', '/')),
+);
 
 Future<void> setupKeys(int userId) async {
   final saved = await storage.read(key: 'key_$userId');
