@@ -755,12 +755,12 @@ class _RoomState extends State<_Room> {
   }
 
   String _peerPresenceLabel() {
-    if (_peerOnline) return 'Online · E2EE';
+    if (_peerOnline) return 'Online';
 
     final lastSeen = DateTime.tryParse(_peerLastSeen ?? '');
-    if (lastSeen == null) return 'Offline · E2EE';
+    if (lastSeen == null) return 'Offline';
 
-    return 'Last seen ${_time(lastSeen.toLocal().toIso8601String())} · E2EE';
+    return 'Last seen ${_time(lastSeen.toLocal().toIso8601String())}';
   }
 
   void _onTypingEventHandler(Map<String, dynamic> data) {
