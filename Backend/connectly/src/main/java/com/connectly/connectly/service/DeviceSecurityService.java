@@ -26,10 +26,8 @@ public class DeviceSecurityService {
     }
 
     /**
-     * Every successful login creates a fresh session ID.
-     *
-     * Previous sessions are revoked. A new JWT receives the new session ID.
-     * Old JWTs cannot become valid again because their session rows are deleted.
+     * Allows only one active device per account.
+     * A different device must wait until the current device logs out.
      */
     @Transactional
     public DeviceSession registerOrValidateDevice(
@@ -42,26 +40,38 @@ public class DeviceSecurityService {
             throw new IllegalArgumentException("Invalid user");
         }
 
-        if (deviceId == null || deviceId.isBlank()) {
-            throw new IllegalArgumentException("Device ID is required");
-        }
-
-        if (deviceId.length() > 150) {
+        if (deviceId == null || deviceId.isBlank() || deviceId.length() > 150) {
             throw new IllegalArgumentException("Invalid device ID");
         }
 
-        // Serialize logins for the same account.
         User user = users.findByIdForUpdate(suppliedUser.getId())
-                .orElseThrow(() ->
-                        new IllegalArgumentException("User not found"));
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
 
-        // Revoke the existing session(s).
-        sessions.revokeAllActiveSessions(user.getId());
+        List<DeviceSession> activeSessions =
+                sessions.findByUserAndActiveTrue(user);
 
-        /*
-         * Device ID has a unique database constraint.
-         * Delete its old row so that this login receives a NEW session ID.
-         */
+        for (DeviceSession active : activeSessions) {
+            if (!deviceId.equals(active.getDeviceId())) {
+                throw new IllegalStateException(
+                        "Account is already logged in on another device. Please log out from that device first."
+                );
+            }
+        }
+
+        // Same device: reuse its active session instead of creating another one.
+        if (!activeSessions.isEmpty()) {
+            DeviceSession existing = activeSessions.get(0);
+            existing.setLastLoginAt(LocalDateTime.now());
+            if (deviceName != null && !deviceName.isBlank()) {
+                existing.setDeviceName(deviceName);
+            }
+            if (deviceType != null && !deviceType.isBlank()) {
+                existing.setDeviceType(deviceType);
+            }
+            return sessions.saveAndFlush(existing);
+        }
+
+        // No active session: remove this device's old inactive row if present.
         sessions.deleteByDeviceId(deviceId);
         sessions.flush();
 
@@ -81,7 +91,6 @@ public class DeviceSecurityService {
 
         return sessions.saveAndFlush(next);
     }
-
     @Transactional(readOnly = true)
     public boolean isDeviceAuthorized(Long userId, String deviceId) {
         if (userId == null || deviceId == null) {

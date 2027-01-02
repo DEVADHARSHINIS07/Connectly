@@ -1,20 +1,22 @@
 import 'dart:convert';
-import 'dart:math';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:http/http.dart' as http;
-import '../config/app_config.dart';
 
-const storage = FlutterSecureStorage();
+import 'package:http/http.dart' as http;
+
+import '../config/app_config.dart';
+import '../storage/token_storage.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+const storage = FlutterSecureStorage(
+  aOptions: AndroidOptions(encryptedSharedPreferences: true),
+  iOptions: IOSOptions(
+    accessibility: KeychainAccessibility.first_unlock,
+  ),
+);
+
 String token = '';
 
 Future<String> _deviceId() async {
-  var id = await storage.read(key: 'connectly_device_id');
-  if (id == null || id.isEmpty) {
-    final random = Random.secure();
-    id = List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
-    await storage.write(key: 'connectly_device_id', value: id);
-  }
-  return id;
+  return TokenStorage.getOrCreateDeviceId();
 }
 
 Future<dynamic> api(String path, {String method = 'GET', Object? body}) async {
@@ -29,7 +31,11 @@ Future<dynamic> api(String path, {String method = 'GET', Object? body}) async {
   final response = await http.Response.fromStream(await request.send());
   final text = utf8.decode(response.bodyBytes);
   dynamic data;
-  try { data = text.isEmpty ? null : jsonDecode(text); } catch (_) { data = text; }
+  try {
+    data = text.isEmpty ? null : jsonDecode(text);
+  } catch (_) {
+    data = text;
+  }
   if (response.statusCode < 200 || response.statusCode >= 300) {
     final message = data is Map
         ? data['message'] ?? data['error'] ?? 'Request failed (${response.statusCode})'

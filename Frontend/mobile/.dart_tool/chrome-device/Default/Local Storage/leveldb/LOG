@@ -1,14 +1,70 @@
-2027/01/01-21:04:52.125 4fbc Recovering log #3
-2027/01/01-21:04:52.125 4fbc Level-0 table #5: started
-2027/01/01-21:04:52.130 4fbc Level-0 table #5: 1050 bytes OK
-2027/01/01-21:04:52.130 4fbc Recovering log #6
-2027/01/01-21:04:52.130 4fbc Level-0 table #6: started
-2027/01/01-21:04:52.134 4fbc Level-0 table #6: 1600 bytes OK
-2027/01/01-21:04:52.168 4fbc Delete type=0 #3
-2027/01/01-21:04:52.168 4fbc Delete type=0 #6
-2027/01/01-21:04:52.168 4fbc Delete type=2 #8
-2027/01/01-21:04:52.168 4fbc Delete type=2 #11
-2027/01/01-21:04:52.168 4fbc Delete type=2 #16
-2027/01/01-21:04:52.168 4fbc Delete type=2 #20
-2027/01/01-21:04:52.168 4fbc Delete type=2 #23
-2027/01/01-21:04:52.168 4fbc Delete type=3 #2
+2027/01/02-23:20:21.994 5b4c Recovering log #7
+2027/01/02-23:20:21.995 5b4c Level-0 table #9: started
+2027/01/02-23:20:22.001 5b4c Level-0 table #9: 1604 bytes OK
+2027/01/02-23:20:22.002 5b4c Recovering log #10
+2027/01/02-23:20:22.002 5b4c Level-0 table #10: started
+2027/01/02-23:20:22.007 5b4c Level-0 table #10: 1566 bytes OK
+2027/01/02-23:20:22.007 5b4c Recovering log #13
+2027/01/02-23:20:22.008 5b4c Level-0 table #11: started
+2027/01/02-23:20:22.013 5b4c Level-0 table #11: 1566 bytes OK
+2027/01/02-23:20:22.013 5b4c Recovering log #17
+2027/01/02-23:20:22.013 5b4c Level-0 table #14: started
+2027/01/02-23:20:22.020 5b4c Level-0 table #14: 568 bytes OK
+2027/01/02-23:20:22.020 5b4c Recovering log #20
+2027/01/02-23:20:22.021 5b4c Level-0 table #18: started
+2027/01/02-23:20:22.026 5b4c Level-0 table #18: 442 bytes OK
+2027/01/02-23:20:22.026 5b4c Recovering log #23
+2027/01/02-23:20:22.026 5b4c Level-0 table #21: started
+2027/01/02-23:20:22.030 5b4c Level-0 table #21: 410 bytes OK
+2027/01/02-23:20:22.031 5b4c Recovering log #26
+2027/01/02-23:20:22.031 5b4c Level-0 table #24: started
+2027/01/02-23:20:22.036 5b4c Level-0 table #24: 11157 bytes OK
+2027/01/02-23:20:22.036 5b4c Recovering log #30
+2027/01/02-23:20:22.037 5b4c Level-0 table #27: started
+2027/01/02-23:20:22.041 5b4c Level-0 table #27: 1598 bytes OK
+2027/01/02-23:20:22.041 5b4c Recovering log #33
+2027/01/02-23:20:22.042 5b4c Level-0 table #31: started
+2027/01/02-23:20:22.045 5b4c Level-0 table #31: 1830 bytes OK
+2027/01/02-23:20:22.045 5b4c Recovering log #34
+2027/01/02-23:20:22.046 5b4c Level-0 table #34: started
+2027/01/02-23:20:22.050 5b4c Level-0 table #34: 1245 bytes OK
+2027/01/02-23:20:22.074 5b4c Delete type=0 #3
+2027/01/02-23:20:22.074 5b4c Delete type=0 #6
+2027/01/02-23:20:22.074 5b4c Delete type=0 #7
+2027/01/02-23:20:22.074 5b4c Delete type=2 #8
+2027/01/02-23:20:22.074 5b4c Delete type=0 #10
+2027/01/02-23:20:22.074 5b4c Delete type=0 #13
+2027/01/02-23:20:22.074 5b4c Delete type=2 #16
+2027/01/02-23:20:22.074 5b4c Delete type=0 #17
+2027/01/02-23:20:22.074 5b4c Delete type=2 #19
+2027/01/02-23:20:22.074 5b4c Delete type=2 #20
+2027/01/02-23:20:22.074 5b4c Delete type=0 #20
+2027/01/02-23:20:22.074 5b4c Delete type=2 #22
+2027/01/02-23:20:22.074 5b4c Delete type=2 #23
+2027/01/02-23:20:22.074 5b4c Delete type=0 #23
+2027/01/02-23:20:22.074 5b4c Delete type=0 #26
+2027/01/02-23:20:22.074 5b4c Delete type=2 #29
+2027/01/02-23:20:22.074 5b4c Delete type=0 #30
+2027/01/02-23:20:22.074 5b4c Delete type=2 #32
+2027/01/02-23:20:22.074 5b4c Delete type=0 #33
+2027/01/02-23:20:22.074 5b4c Delete type=0 #34
+2027/01/02-23:20:22.074 5b4c Delete type=2 #35
+2027/01/02-23:20:22.074 5b4c Delete type=3 #2
+2027/01/02-23:20:22.074 5b4c Delete type=3 #4
+2027/01/02-23:20:22.074 5b4c Delete type=3 #7
+2027/01/02-23:20:22.101 2418 Compacting 12@0 + 0@1 files
+2027/01/02-23:20:22.145 2418 Generated table #36@0: 102 keys, 17397 bytes
+2027/01/02-23:20:22.145 2418 Compacted 12@0 + 0@1 files => 17397 bytes
+2027/01/02-23:20:22.149 2418 compacted to: files[ 0 1 0 0 0 0 0 ]
+2027/01/02-23:20:22.155 2418 Delete type=2 #5
+2027/01/02-23:20:22.155 2418 Delete type=2 #6
+2027/01/02-23:20:22.155 2418 Delete type=2 #9
+2027/01/02-23:20:22.155 2418 Delete type=2 #10
+2027/01/02-23:20:22.155 2418 Delete type=2 #11
+2027/01/02-23:20:22.155 2418 Delete type=2 #14
+2027/01/02-23:20:22.155 2418 Delete type=2 #18
+2027/01/02-23:20:22.155 2418 Delete type=2 #21
+2027/01/02-23:20:22.156 2418 Delete type=2 #24
+2027/01/02-23:20:22.156 2418 Delete type=2 #27
+2027/01/02-23:20:22.156 2418 Delete type=2 #31
+2027/01/02-23:20:22.156 2418 Delete type=2 #34

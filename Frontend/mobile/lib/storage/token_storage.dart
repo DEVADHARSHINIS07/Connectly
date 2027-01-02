@@ -4,7 +4,12 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class TokenStorage {
   static const FlutterSecureStorage _storage =
-      FlutterSecureStorage();
+      FlutterSecureStorage(
+    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+    iOptions: IOSOptions(
+      accessibility: KeychainAccessibility.first_unlock,
+    ),
+  );
 
   static const String _tokenKey = 'connectly_jwt_token';
   static const String _deviceIdKey = 'connectly_device_id';

@@ -1,15 +1,84 @@
-2027/01/01-19:50:47.959 5134 Delete type=3 #1
-2027/01/01-19:50:47.959 44f4 Compacting 10@0 + 0@1 files
-2027/01/01-19:50:47.962 44f4 Generated table #39@0: 2 keys, 194 bytes
-2027/01/01-19:50:47.962 44f4 Compacted 10@0 + 0@1 files => 194 bytes
-2027/01/01-19:50:47.963 44f4 compacted to: files[ 0 1 0 0 0 0 0 ]
-2027/01/01-19:50:47.964 44f4 Delete type=2 #5
-2027/01/01-19:50:47.964 44f4 Delete type=2 #8
-2027/01/01-19:50:47.964 44f4 Delete type=2 #11
-2027/01/01-19:50:47.964 44f4 Delete type=2 #16
-2027/01/01-19:50:47.964 44f4 Delete type=2 #18
-2027/01/01-19:50:47.964 44f4 Delete type=2 #21
-2027/01/01-19:50:47.964 44f4 Delete type=2 #32
-2027/01/01-19:50:47.964 44f4 Delete type=2 #34
-2027/01/01-19:50:47.964 44f4 Delete type=2 #35
-2027/01/01-19:50:47.964 44f4 Delete type=2 #36
+2027/01/02-23:20:21.970 2318 Log #3: 2 ops saved to Table #87 OK
+2027/01/02-23:20:21.974 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/000003.log: OK
+2027/01/02-23:20:21.979 2318 Log #6: 1 ops saved to Table #88 OK
+2027/01/02-23:20:21.984 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/000006.log: OK
+2027/01/02-23:20:21.987 2318 Log #38: 1 ops saved to Table #89 OK
+2027/01/02-23:20:21.993 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/000038.log: OK
+2027/01/02-23:20:21.996 2318 Log #42: 1 ops saved to Table #90 OK
+2027/01/02-23:20:21.999 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/000042.log: OK
+2027/01/02-23:20:22.002 2318 Log #45: 1 ops saved to Table #91 OK
+2027/01/02-23:20:22.006 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/000045.log: OK
+2027/01/02-23:20:22.007 2318 Log #48: 1 ops saved to Table #92 OK
+2027/01/02-23:20:22.011 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/000048.log: OK
+2027/01/02-23:20:22.013 2318 Log #51: 1 ops saved to Table #93 OK
+2027/01/02-23:20:22.020 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/000051.log: OK
+2027/01/02-23:20:22.022 2318 Log #55: 1 ops saved to Table #94 OK
+2027/01/02-23:20:22.024 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/000055.log: OK
+2027/01/02-23:20:22.026 2318 Log #58: 1 ops saved to Table #95 OK
+2027/01/02-23:20:22.029 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/000058.log: OK
+2027/01/02-23:20:22.030 2318 Log #61: 2 ops saved to Table #96 OK
+2027/01/02-23:20:22.032 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/000061.log: OK
+2027/01/02-23:20:22.034 2318 Log #64: 1 ops saved to Table #97 OK
+2027/01/02-23:20:22.037 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/000064.log: OK
+2027/01/02-23:20:22.039 2318 Log #68: 2 ops saved to Table #98 OK
+2027/01/02-23:20:22.042 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/000068.log: OK
+2027/01/02-23:20:22.043 2318 Log #82: 1 ops saved to Table #99 OK
+2027/01/02-23:20:22.045 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/000082.log: OK
+2027/01/02-23:20:22.047 2318 Log #86: 1 ops saved to Table #100 OK
+2027/01/02-23:20:22.049 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/000086.log: OK
+2027/01/02-23:20:22.049 2318 Table #5: 2 entries OK
+2027/01/02-23:20:22.049 2318 Table #8: 1 entries OK
+2027/01/02-23:20:22.049 2318 Table #11: 1 entries OK
+2027/01/02-23:20:22.049 2318 Table #16: 2 entries OK
+2027/01/02-23:20:22.049 2318 Table #18: 1 entries OK
+2027/01/02-23:20:22.049 2318 Table #21: 1 entries OK
+2027/01/02-23:20:22.050 2318 Table #32: 2 entries OK
+2027/01/02-23:20:22.050 2318 Table #34: 1 entries OK
+2027/01/02-23:20:22.050 2318 Table #39: 2 entries OK
+2027/01/02-23:20:22.050 2318 Table #41: 1 entries OK
+2027/01/02-23:20:22.050 2318 Table #44: 1 entries OK
+2027/01/02-23:20:22.050 2318 Table #47: 1 entries OK
+2027/01/02-23:20:22.050 2318 Table #52: 2 entries OK
+2027/01/02-23:20:22.050 2318 Table #54: 1 entries OK
+2027/01/02-23:20:22.051 2318 Table #57: 1 entries OK
+2027/01/02-23:20:22.051 2318 Table #60: 1 entries OK
+2027/01/02-23:20:22.051 2318 Table #65: 3 entries OK
+2027/01/02-23:20:22.051 2318 Table #67: 1 entries OK
+2027/01/02-23:20:22.051 2318 Table #83: 3 entries OK
+2027/01/02-23:20:22.051 2318 Table #85: 1 entries OK
+2027/01/02-23:20:22.051 2318 Table #87: 2 entries OK
+2027/01/02-23:20:22.051 2318 Table #88: 1 entries OK
+2027/01/02-23:20:22.051 2318 Table #89: 1 entries OK
+2027/01/02-23:20:22.052 2318 Table #90: 1 entries OK
+2027/01/02-23:20:22.052 2318 Table #91: 1 entries OK
+2027/01/02-23:20:22.052 2318 Table #92: 1 entries OK
+2027/01/02-23:20:22.052 2318 Table #93: 1 entries OK
+2027/01/02-23:20:22.053 2318 Table #94: 1 entries OK
+2027/01/02-23:20:22.053 2318 Table #95: 1 entries OK
+2027/01/02-23:20:22.053 2318 Table #96: 2 entries OK
+2027/01/02-23:20:22.053 2318 Table #97: 1 entries OK
+2027/01/02-23:20:22.053 2318 Table #98: 2 entries OK
+2027/01/02-23:20:22.053 2318 Table #99: 1 entries OK
+2027/01/02-23:20:22.054 2318 Table #100: 1 entries OK
+2027/01/02-23:20:22.060 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/MANIFEST-000002: OK
+2027/01/02-23:20:22.069 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/MANIFEST-000004: OK
+2027/01/02-23:20:22.074 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/MANIFEST-000007: OK
+2027/01/02-23:20:22.082 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/MANIFEST-000010: OK
+2027/01/02-23:20:22.090 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/MANIFEST-000013: OK
+2027/01/02-23:20:22.097 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/MANIFEST-000017: OK
+2027/01/02-23:20:22.121 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/MANIFEST-000020: OK
+2027/01/02-23:20:22.133 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/MANIFEST-000030: OK
+2027/01/02-23:20:22.145 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/MANIFEST-000033: OK
+2027/01/02-23:20:22.151 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/MANIFEST-000037: OK
+2027/01/02-23:20:22.155 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/MANIFEST-000040: OK
+2027/01/02-23:20:22.163 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/MANIFEST-000043: OK
+2027/01/02-23:20:22.169 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/MANIFEST-000046: OK
+2027/01/02-23:20:22.176 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/MANIFEST-000049: OK
+2027/01/02-23:20:22.186 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/MANIFEST-000053: OK
+2027/01/02-23:20:22.192 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/MANIFEST-000056: OK
+2027/01/02-23:20:22.197 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/MANIFEST-000059: OK
+2027/01/02-23:20:22.206 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/MANIFEST-000062: OK
+2027/01/02-23:20:22.214 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/MANIFEST-000066: OK
+2027/01/02-23:20:22.218 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/MANIFEST-000081: OK
+2027/01/02-23:20:22.221 2318 Archiving C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database/MANIFEST-000084: OK
+2027/01/02-23:20:22.233 2318 **** Repaired leveldb C:\Users\ddsak\AppData\Local\Temp\flutter_tools.ebe1901\flutter_tools_chrome_device.40293367\Default\Site Characteristics Database; recovered 34 files; 6102 bytes. Some data may have been lost. ****
