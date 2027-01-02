@@ -1153,12 +1153,9 @@ class _RoomState extends State<_Room> {
           await _load(silent: true);
         }
       } else {
-        await _call(
-          'POST',
-          '/chat/conversations/$_conversationId/messages',
+        throw StateError(
+          'Secure message transport is unavailable. Reconnect and try again.',
         );
-
-        await _load(silent: true);
       }
     } catch (e) {
       if (mounted) {
