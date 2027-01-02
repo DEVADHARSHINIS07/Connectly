@@ -145,19 +145,15 @@ class _AuthScreenState extends State<AuthScreen> {
         case _AuthMode.login:
           await _doLogin();
           break;
-
         case _AuthMode.register:
           await _doRegister();
           break;
-
         case _AuthMode.otp:
           await _doVerifyOtp();
           break;
-
         case _AuthMode.forgot:
           await _doForgot();
           break;
-
         case _AuthMode.reset:
           await _doReset();
           break;
@@ -166,9 +162,7 @@ class _AuthScreenState extends State<AuthScreen> {
       if (!mounted) return;
 
       setState(() {
-        if (e.message.toLowerCase().contains(
-              'verify your email',
-            )) {
+        if (e.message.toLowerCase().contains('verify your email')) {
           _mode = _AuthMode.otp;
           _info = 'Enter the 6-digit code sent to your email.';
         }
@@ -574,7 +568,11 @@ class _AuthScreenState extends State<AuthScreen> {
       onPressed: _busy
           ? null
           : () {
-              _setMode(_AuthMode.login);
+              if (_mode == _AuthMode.login) {
+                _setMode(_AuthMode.register);
+              } else {
+                _setMode(_AuthMode.login);
+              }
             },
       child: Text(
         label,

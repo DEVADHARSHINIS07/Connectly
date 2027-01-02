@@ -1,3 +1,4 @@
+
 package com.connectly.connectly.service;
 
 import com.connectly.connectly.dto.PresenceEvent;
@@ -6,14 +7,13 @@ import com.connectly.connectly.entity.User;
 import com.connectly.connectly.repository.ConversationMemberRepository;
 import com.connectly.connectly.repository.UserRepository;
 
-import jakarta.annotation.PostConstruct;
-
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -45,13 +45,18 @@ public class PresenceService {
     }
 
     /**
-     * The in-memory session map is empty after a restart.
-     * Therefore, old database online flags cannot be trusted.
+     * Reset stale online statuses after the application is fully started.
+     * In-memory session maps are empty after a restart.
      */
-    @PostConstruct
+    @EventListener(ApplicationReadyEvent.class)
     @Transactional
     public void resetStalePresence() {
-        users.resetAllOnlineStatuses();
+
+        int resetCount = users.resetAllOnlineStatuses();
+
+        System.out.println(
+                "Reset stale online statuses: " + resetCount
+        );
     }
 
     @Transactional
@@ -93,6 +98,7 @@ public class PresenceService {
 
     @Transactional
     public synchronized void userDisconnected(String sessionId) {
+
         if (sessionId == null) {
             return;
         }
@@ -138,10 +144,12 @@ public class PresenceService {
             boolean online,
             LocalDateTime lastSeen
     ) {
+
         List<ConversationMember> memberships =
                 members.findByUser_Id(user.getId());
 
         for (ConversationMember membership : memberships) {
+
             Long conversationId =
                     membership.getConversation().getId();
 
@@ -149,6 +157,7 @@ public class PresenceService {
                     members.findByConversation_Id(conversationId);
 
             for (ConversationMember viewerMembership : viewers) {
+
                 User viewer = viewerMembership.getUser();
 
                 if (viewer.getId().equals(user.getId())) {

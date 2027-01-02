@@ -54,3 +54,8 @@ Thumbs.db
 
 # Uploaded chat media (stored outside static resources)
 uploads/
+
+
+.env
+.env.*
+!.env.example
