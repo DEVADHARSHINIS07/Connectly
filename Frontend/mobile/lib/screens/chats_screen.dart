@@ -169,27 +169,6 @@ class _ChatsState extends State<ChatsScreen> {
         }
       }));
 
-      for (var i = 0; i < mapped.length; i++) {
-        final raw = '${mapped[i]['lastMessage'] ?? ''}';
-
-        if (raw.startsWith('e2ee:v1:')) {
-          final cid = int.tryParse('${mapped[i]['id']}') ?? 0;
-
-          if (cid != 0) {
-            try {
-              mapped[i]['lastMessage'] =
-                  await e2ee.decrypt(cid, raw);
-            } catch (_) {
-              mapped[i]['lastMessage'] =
-                  '🔒 Encrypted message';
-            }
-          } else {
-            mapped[i]['lastMessage'] =
-                '🔒 Encrypted message';
-          }
-        }
-      }
-
       if (!mounted) return;
 
       setState(() {
@@ -402,9 +381,6 @@ class _ChatsState extends State<ChatsScreen> {
                             final name =
                                 '${c['otherUserName'] ?? c['name'] ?? 'Chat'}';
 
-                            final last =
-                                '${c['lastMessage'] ?? 'Say hello'}';
-
                             final unread = c['unreadCount'] is int
                                 ? c['unreadCount'] as int
                                 : 0;
@@ -443,21 +419,6 @@ class _ChatsState extends State<ChatsScreen> {
                                       ),
                                     ),
                                 ],
-                              ),
-                              subtitle: Text(
-                                last,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: unread > 0
-                                      ? cs.onSurface
-                                      : cs.onSurface.withValues(
-                                          alpha: 0.55,
-                                        ),
-                                  fontWeight: unread > 0
-                                      ? FontWeight.w500
-                                      : FontWeight.w400,
-                                ),
                               ),
                               trailing: Column(
                                 mainAxisAlignment:
@@ -1248,13 +1209,6 @@ class _RoomState extends State<_Room> {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      Icon(
-                        Icons.lock_rounded,
-                        size: 14,
-                        color: ConnectlyTheme.brandCyan.withValues(
-                          alpha: 0.85,
-                        ),
                       ),
                     ],
                   ),
